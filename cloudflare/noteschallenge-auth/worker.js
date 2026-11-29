@@ -378,7 +378,7 @@ export function allowedOrigin(origin) {
 function corsHeaders(request) {
   const allow = allowedOrigin(request.headers.get('Origin') || '');
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin'
@@ -2589,20 +2589,26 @@ const WORLD_MAX_ROOM_PLAYERS = 64;
 const WORLD_DEFAULT_CODES = new Set(['MUSIC1', 'MUSIC', 'PARTY', 'LOBBY', 'DEFAULT']);
 
 const VALID_WORLD_MODES = new Set(['mix', 'free', 'tiles', 'piano', 'gates', 'turntable', 'freeze', 'crown']);
+const WORLD_SCORED_MODES = new Set(['tiles', 'piano', 'gates', 'turntable', 'freeze', 'crown']);
+const VALID_WORLD_CLEFS = new Set(['treble', 'bass', 'alto', 'tenor']);
+const VALID_WORLD_ACCS = new Set(['', '#', 'b', 'n', '##', 'bb']);
+const VALID_WORLD_DURATIONS = new Set(['w', 'h', 'q', '8']);
+const VALID_WORLD_KEY_SIGS = new Set(['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb']);
 const VALID_WORLD_TOPICS = new Set(['mixed', 'notes', 'rhythm', 'ear', 'terms']);
 const VALID_WORLD_LEVELS = new Set(['auto', 'basic', 'advanced']);
 const VALID_WORLD_HATS = new Set(['none', 'headphones', 'crown', 'conductor', 'star', 'note']);
 const VALID_WORLD_PATTERNS = new Set(['solid', 'stripes', 'dots', 'star']);
 const VALID_WORLD_FACES = new Set(['happy', 'cool', 'star', 'wink']);
 const WORLD_MIX_ROTATION = ['tiles', 'piano', 'gates', 'turntable', 'crown'];
+const WORLD_QUIZ_MAX_BYTES = 100000;
 const WORLD_MODE_TIMINGS = {
   mix: { roundSec: 10.0, revealSec: 3.0 },
   tiles: { roundSec: 8.5, revealSec: 2.8 },
-  piano: { roundSec: 9.5, revealSec: 2.8 },
-  gates: { roundSec: 9.5, revealSec: 2.8 },
+  piano: { roundSec: 9.0, revealSec: 2.8 },
+  gates: { roundSec: 10.0, revealSec: 2.6 },
   turntable: { roundSec: 9.0, revealSec: 2.8 },
-  freeze: { roundSec: 8.0, revealSec: 2.8 },
-  crown: { roundSec: 16.0, revealSec: 3.5 },
+  freeze: { roundSec: 8.5, revealSec: 2.8 },
+  crown: { roundSec: 16.0, revealSec: 3.0 },
   free: { roundSec: 0, revealSec: 0 }
 };
 const WORLD_ESCALATION_TIERS = [
@@ -2742,10 +2748,272 @@ function filterWorldDiff(items, levelOrTier) {
   return bOnly.length ? bOnly : items;
 }
 
-export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSeed) {
+function hashWorldSeed(str) {
+  const s = String(str || 'MUSIC1');
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function sanitizeWorldQuizText(raw, maxLen) {
+  let s = String(raw == null ? '' : raw);
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
+  s = s.replace(/<style[\s\S]*?<\/style>/gi, '');
+  s = s.replace(/<[^>]*>/g, '');
+  s = s.replace(/[\u0000-\u001f\u007f]/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  if (maxLen && s.length > maxLen) s = s.slice(0, maxLen).trim();
+  return s;
+}
+
+function normalizeWorldPianoKeyId(raw) {
+  const s = sanitizeWorldQuizText(raw, 40);
+  if (!s) return '';
+  for (let i = 0; i < WORLD_PIANO_KEYS.length; i++) {
+    if (WORLD_PIANO_KEYS[i].id === s || WORLD_PIANO_KEYS[i].label === s) return WORLD_PIANO_KEYS[i].id;
+  }
+  const head = s.split(/[\s(/（]/)[0].replace(/♯/g, '#').replace(/♭/g, 'b').trim();
+  const enharmonic = {
+    'Db4': 'C#4', 'D#4': 'Eb4', 'Gb4': 'F#4', 'Ab4': 'G#4', 'A#4': 'Bb4',
+    'C#': 'C#4', 'Db': 'C#4', 'Eb': 'Eb4', 'D#': 'Eb4', 'F#': 'F#4', 'Gb': 'F#4',
+    'G#': 'G#4', 'Ab': 'G#4', 'Bb': 'Bb4', 'A#': 'Bb4',
+    'C': 'C4', 'D': 'D4', 'E': 'E4', 'F': 'F4', 'G': 'G4', 'A': 'A4', 'B': 'B4'
+  };
+  const mapped = enharmonic[head] || head;
+  for (let j = 0; j < WORLD_PIANO_KEYS.length; j++) {
+    if (WORLD_PIANO_KEYS[j].id.toLowerCase() === mapped.toLowerCase()) return WORLD_PIANO_KEYS[j].id;
+  }
+  return '';
+}
+
+export function normalizeWorldSettings(raw) {
+  const src = plainObject(raw);
+  const roundSecRaw = Number(src.roundSec);
+  const revealSecRaw = Number(src.revealSec);
+  const crowdRaw = Math.floor(Number(src.crowdTarget));
+  return {
+    roundSec: (Number.isFinite(roundSecRaw) && roundSecRaw >= 5 && roundSecRaw <= 60) ? Number(roundSecRaw.toFixed(1)) : 0,
+    revealSec: (Number.isFinite(revealSecRaw) && revealSecRaw >= 1 && revealSecRaw <= 15) ? Number(revealSecRaw.toFixed(1)) : 0,
+    escalate: src.escalate === true,
+    shuffleQuestions: src.shuffleQuestions === true,
+    shuffleOptions: src.shuffleOptions !== false,
+    showLeaderboard: src.showLeaderboard !== false,
+    autoAdvance: src.autoAdvance !== false,
+    crowdTarget: [0, 12, 30, 50].includes(crowdRaw) ? crowdRaw : 0
+  };
+}
+
+function buildWorldMixPresetStages(items) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) {
+    return WORLD_MIX_ROTATION.map((m) => ({ mode: m, questionIds: [], questionCount: 1 }));
+  }
+  const stageCount = Math.min(WORLD_MIX_ROTATION.length, list.length);
+  const stages = [];
+  for (let i = 0; i < stageCount; i++) stages.push({ mode: WORLD_MIX_ROTATION[i], questionIds: [] });
+  for (let j = 0; j < list.length; j++) {
+    const bucket = Math.min(stageCount - 1, Math.floor((j * stageCount) / list.length));
+    stages[bucket].questionIds.push(list[j].id);
+  }
+  return stages;
+}
+
+function normalizeWorldFreqArray(arr, maxLen) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const out = [];
+  for (let i = 0; i < arr.length && out.length < maxLen; i++) {
+    const f = Number(arr[i]);
+    if (Number.isFinite(f) && f >= 55 && f <= 2600) out.push(Number(f.toFixed(2)));
+  }
+  return out.length ? out : null;
+}
+
+export function normalizeWorldQuiz(raw, opts = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: 'bad_quiz' };
+  }
+  const title = sanitizeWorldQuizText(raw.title, 80);
+  if (!title) return { ok: false, error: 'missing_title' };
+  const brief = sanitizeWorldQuizText(raw.brief, 240);
+  const rawStatus = String(raw.status || 'draft').trim().toLowerCase();
+  const status = opts.forceDraft ? 'draft' : (rawStatus === 'ready' ? 'ready' : 'draft');
+
+  if (!Array.isArray(raw.items) || raw.items.length < 1 || raw.items.length > 40) {
+    return { ok: false, error: 'bad_items_count' };
+  }
+
+  const items = [];
+  const seenIds = new Set();
+  for (let i = 0; i < raw.items.length; i++) {
+    const src = raw.items[i];
+    if (!src || typeof src !== 'object' || Array.isArray(src)) {
+      return { ok: false, error: 'bad_item_' + i };
+    }
+    const baseId = String(src.id || ('q' + (i + 1))).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || ('q' + (i + 1));
+    let id = baseId;
+    let suffix = 2;
+    while (seenIds.has(id)) { id = baseId.slice(0, 34) + '_' + suffix; suffix++; }
+    seenIds.add(id);
+
+    const qTitle = sanitizeWorldQuizText(src.title, 120);
+    if (!qTitle) return { ok: false, error: 'missing_item_title_' + id };
+
+    const targets = Array.isArray(src.targets)
+      ? src.targets.map((t) => sanitizeWorldQuizText(t, 40)).filter(Boolean).slice(0, 7)
+      : null;
+    const decoys = Array.isArray(src.decoys)
+      ? src.decoys.map((d) => sanitizeWorldQuizText(d, 40)).filter(Boolean).slice(0, 7)
+      : null;
+
+    const rawOpts = Array.isArray(src.options) ? src.options : [];
+    const cleanOpts = [];
+    for (let oi = 0; oi < rawOpts.length && cleanOpts.length < 13; oi++) {
+      const oStr = sanitizeWorldQuizText(rawOpts[oi], 40);
+      if (oStr && !cleanOpts.includes(oStr)) cleanOpts.push(oStr);
+    }
+
+    let ans = sanitizeWorldQuizText(src.ans, 40);
+    if (!cleanOpts.length && targets && targets.length && decoys && decoys.length) {
+      const merged = targets.concat(decoys);
+      for (let mi = 0; mi < merged.length && cleanOpts.length < 13; mi++) {
+        if (!cleanOpts.includes(merged[mi])) cleanOpts.push(merged[mi]);
+      }
+      if (!ans) ans = targets[0];
+    }
+    if (!cleanOpts.length && ans && normalizeWorldPianoKeyId(ans)) {
+      cleanOpts.push(ans);
+    }
+    if (!cleanOpts.length || !ans || !cleanOpts.includes(ans)) {
+      return { ok: false, error: 'bad_item_options_' + id };
+    }
+
+    const item = { id, title: qTitle, options: cleanOpts, ans };
+    const clefStr = String(src.clef || '').trim().toLowerCase();
+    if (VALID_WORLD_CLEFS.has(clefStr)) item.clef = clefStr;
+    if (src.staffStep !== undefined && src.staffStep !== null && src.staffStep !== '') {
+      const stepNum = Math.round(Number(src.staffStep));
+      if (Number.isFinite(stepNum) && stepNum >= -10 && stepNum <= 18) item.staffStep = stepNum;
+    }
+    const accStr = String(src.acc == null ? '' : src.acc).trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    if (accStr && VALID_WORLD_ACCS.has(accStr)) item.acc = accStr;
+    const ksStr = String(src.keySig || '').trim();
+    if (ksStr && VALID_WORLD_KEY_SIGS.has(ksStr)) item.keySig = ksStr;
+    const durStr = String(src.duration || '').trim().toLowerCase();
+    if (durStr && VALID_WORLD_DURATIONS.has(durStr)) item.duration = durStr;
+
+    const audioArr = normalizeWorldFreqArray(src.audio, 8);
+    if (audioArr) item.audio = audioArr;
+    const seqArr = normalizeWorldFreqArray(src.seq, 8);
+    if (seqArr) item.seq = seqArr;
+    const chordArr = normalizeWorldFreqArray(src.chord, 6);
+    if (chordArr) item.chord = chordArr;
+    if (targets && targets.length) item.targets = targets;
+    if (decoys && decoys.length) item.decoys = decoys;
+
+    items.push(item);
+  }
+
+  const itemById = new Map(items.map((it) => [it.id, it]));
+  let stages = [];
+  if (Array.isArray(raw.stages) && raw.stages.length > 0) {
+    if (raw.stages.length > 12) return { ok: false, error: 'too_many_stages' };
+    for (let si = 0; si < raw.stages.length; si++) {
+      const st = raw.stages[si];
+      if (!st || typeof st !== 'object') return { ok: false, error: 'bad_stage_' + si };
+      const stMode = String(st.mode || '').trim().toLowerCase();
+      if (!WORLD_SCORED_MODES.has(stMode)) return { ok: false, error: 'bad_stage_mode_' + si };
+      let qIds = Array.isArray(st.questionIds)
+        ? st.questionIds.map((q) => String(q || '').trim()).filter((q) => itemById.has(q))
+        : [];
+      if (!qIds.length) {
+        if (raw.stages.length === 1) qIds = items.map((it) => it.id);
+        else return { ok: false, error: 'empty_stage_' + si };
+      }
+      for (let qi = 0; qi < qIds.length; qi++) {
+        const bound = itemById.get(qIds[qi]);
+        if (stMode === 'gates' || stMode === 'freeze' || stMode === 'turntable') {
+          if (bound.options.length !== 4) return { ok: false, error: 'stage_requires_4_options_' + bound.id };
+        } else if (stMode === 'tiles') {
+          if (bound.options.length < 2 || bound.options.length > 9) return { ok: false, error: 'tiles_options_range_' + bound.id };
+        } else if (stMode === 'piano') {
+          if (!normalizeWorldPianoKeyId(bound.ans)) return { ok: false, error: 'piano_invalid_key_' + bound.id };
+        } else if (stMode === 'crown') {
+          const hasGood = (bound.targets && bound.targets.length > 0) || Boolean(bound.ans);
+          const hasBad = (bound.decoys && bound.decoys.length > 0) || bound.options.length >= 2;
+          if (!hasGood || !hasBad) return { ok: false, error: 'crown_needs_targets_decoys_' + bound.id };
+        }
+      }
+      stages.push({ mode: stMode, questionIds: qIds });
+    }
+  } else {
+    const allTiles = items.every((it) => it.options.length >= 2 && it.options.length <= 9);
+    const allPiano = items.every((it) => Boolean(normalizeWorldPianoKeyId(it.ans)));
+    const allFour = items.every((it) => it.options.length === 4);
+    const defaultMode = allTiles ? 'tiles' : (allPiano ? 'piano' : (allFour ? 'gates' : 'tiles'));
+    stages = [{ mode: defaultMode, questionIds: items.map((it) => it.id) }];
+  }
+
+  const settings = normalizeWorldSettings(raw.settings);
+  return {
+    ok: true,
+    quiz: { title, brief, status, items, stages, settings }
+  };
+}
+
+function resolveWorldStages(modeState) {
+  if (modeState && Array.isArray(modeState.stages) && modeState.stages.length > 0) {
+    const clean = [];
+    for (let i = 0; i < modeState.stages.length; i++) {
+      const st = modeState.stages[i];
+      if (st && WORLD_SCORED_MODES.has(st.mode)) {
+        clean.push({
+          mode: st.mode,
+          questionIds: Array.isArray(st.questionIds) ? st.questionIds.slice() : [],
+          questionCount: Math.max(0, Math.floor(Number(st.questionCount) || 0))
+        });
+      }
+    }
+    if (clean.length) return clean;
+  }
+  const m = (modeState && WORLD_SCORED_MODES.has(modeState.mode)) ? modeState.mode : 'tiles';
+  return [{ mode: m, questionIds: [], questionCount: 5 }];
+}
+
+function getWorldStageQuestionOrder(modeState, stageIndex) {
+  const stages = resolveWorldStages(modeState);
+  const stage = stages[stageIndex] || stages[0];
+  const snap = modeState && modeState.quizSnapshot;
+  if (snap && Array.isArray(snap.items) && snap.items.length > 0) {
+    let ids = (stage.questionIds && stage.questionIds.length)
+      ? stage.questionIds.slice()
+      : snap.items.map((it) => it.id);
+    const settings = normalizeWorldSettings(modeState.settings);
+    if (settings.shuffleQuestions && ids.length > 1) {
+      const baseSeed = (Number(modeState.seed) >>> 0) || 12345;
+      const qRng = createWorldRng(hashWorldSeed(baseSeed + ':stage:' + stageIndex));
+      ids = shuffleWorldRng(ids, qRng);
+    }
+    return ids;
+  }
+  return null;
+}
+
+function getWorldStageQuestionCount(modeState, stageIndex) {
+  const order = getWorldStageQuestionOrder(modeState, stageIndex);
+  if (order) return order.length;
+  const stages = resolveWorldStages(modeState);
+  const stage = stages[stageIndex] || stages[0];
+  return stage.questionCount > 0 ? stage.questionCount : 5;
+}
+
+export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts = {}) {
   const rng = createWorldRng(roundSeed || 1);
   const normTopic = VALID_WORLD_TOPICS.has(topic) ? topic : 'mixed';
   const diffArg = typeof levelOrTier === 'number' ? levelOrTier : (levelOrTier === 'basic' || levelOrTier === 'advanced' ? levelOrTier : 1);
+  const shuffleOpt = opts.shuffleOptions !== false;
 
   if (effectiveMode === 'piano') {
     const pPool = filterWorldDiff(WORLD_PIANO_BANK, diffArg);
@@ -2766,7 +3034,8 @@ export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSe
     const rawOrbs = [];
     ch.targets.slice(0, 7).forEach((t) => rawOrbs.push({ label: t, good: true }));
     ch.decoys.slice(0, 7).forEach((d) => rawOrbs.push({ label: d, good: false }));
-    const orbs = shuffleWorldRng(rawOrbs, rng).map((item) => {
+    const orderedOrbs = shuffleOpt ? shuffleWorldRng(rawOrbs, rng) : rawOrbs;
+    const orbs = orderedOrbs.map((item) => {
       rng(); // Consume exact same angle jitter draw as world-3d-logic.js
       return { label: item.label, good: item.good };
     });
@@ -2790,7 +3059,7 @@ export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSe
   const optionCount = (effectiveMode === 'gates' || effectiveMode === 'freeze' || effectiveMode === 'turntable') ? 4 : 9;
   const chosen = [q.ans].concat(distractors.slice(0, optionCount - 1));
   while (chosen.length < optionCount) chosen.push('♪');
-  const options = shuffleWorldRng(chosen, rng);
+  const options = shuffleOpt ? shuffleWorldRng(chosen, rng) : chosen.slice();
   return {
     mode: effectiveMode,
     ans: q.ans,
@@ -2799,15 +3068,98 @@ export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSe
   };
 }
 
-export function computeWorldRound(modeState, nowMs) {
-  const mode = (modeState && WORLD_MODE_TIMINGS[modeState.mode]) ? modeState.mode : 'free';
-  const cfg = WORLD_MODE_TIMINGS[mode];
-  if (mode === 'free') {
+function resolveWorldSnapshotChallenge(item, effectiveMode, roundSeed, shuffleOptions) {
+  const rng = createWorldRng(roundSeed || 1);
+  const doShuffle = shuffleOptions !== false;
+
+  if (effectiveMode === 'piano') {
+    const keyId = normalizeWorldPianoKeyId(item.ans);
+    const keyDef = WORLD_PIANO_KEYS.find((k) => k.id === keyId) || WORLD_PIANO_KEYS[0];
     return {
+      mode: 'piano',
+      itemId: item.id,
+      ans: keyDef.label,
+      targetKeyId: keyDef.id,
+      options: WORLD_PIANO_KEYS.map((k) => k.label),
+      correctIndex: WORLD_PIANO_KEYS.findIndex((k) => k.id === keyDef.id)
+    };
+  }
+
+  if (effectiveMode === 'crown') {
+    const tList = (Array.isArray(item.targets) && item.targets.length) ? item.targets : [item.ans];
+    let dList = (Array.isArray(item.decoys) && item.decoys.length)
+      ? item.decoys
+      : item.options.filter((o) => o !== item.ans);
+    if (!dList.length) dList = ['干擾項'];
+    const rawOrbs = [];
+    for (let ti = 0; ti < 7; ti++) rawOrbs.push({ label: tList[ti % tList.length], good: true });
+    for (let di = 0; di < 7; di++) rawOrbs.push({ label: dList[di % dList.length], good: false });
+    const ordered = doShuffle ? shuffleWorldRng(rawOrbs, rng) : rawOrbs;
+    const orbs = ordered.map((entry) => {
+      rng(); // Match world-3d-logic.js jitter draw
+      return { label: entry.label, good: entry.good };
+    });
+    return { mode: 'crown', itemId: item.id, ans: item.ans, orbs: orbs };
+  }
+
+  const isFour = (effectiveMode === 'gates' || effectiveMode === 'freeze' || effectiveMode === 'turntable');
+  const maxOpts = isFour ? 4 : 9;
+  const baseOpts = Array.isArray(item.options) ? item.options.slice(0, maxOpts) : [item.ans];
+  if (!baseOpts.includes(item.ans)) {
+    if (baseOpts.length >= maxOpts) baseOpts[maxOpts - 1] = item.ans;
+    else baseOpts.push(item.ans);
+  }
+  if (isFour) {
+    while (baseOpts.length < 4) baseOpts.push('♪');
+  }
+  const finalOpts = doShuffle ? shuffleWorldRng(baseOpts, rng) : baseOpts.slice();
+  return {
+    mode: effectiveMode,
+    itemId: item.id,
+    ans: item.ans,
+    options: finalOpts,
+    correctIndex: finalOpts.indexOf(item.ans)
+  };
+}
+
+export function resolveWorldChallengeForRoom(modeState, roundInfo) {
+  if (!roundInfo || roundInfo.effectiveMode === 'free' || roundInfo.roomPhase === 'lobby' || roundInfo.roomPhase === 'between' || roundInfo.roomPhase === 'done') {
+    return null;
+  }
+  const ms = modeState || {};
+  const settings = normalizeWorldSettings(ms.settings);
+  const snap = ms.quizSnapshot;
+  if (snap && Array.isArray(snap.items) && snap.items.length > 0) {
+    const order = getWorldStageQuestionOrder(ms, roundInfo.stageIndex || 0);
+    const qIdx = Math.max(0, Math.floor(Number(roundInfo.questionIndex) || 0));
+    const targetId = order && order.length ? order[qIdx % order.length] : snap.items[0].id;
+    const item = snap.items.find((it) => it.id === targetId) || snap.items[0];
+    return resolveWorldSnapshotChallenge(item, roundInfo.effectiveMode, roundInfo.roundSeed, settings.shuffleOptions);
+  }
+  const diffArg = settings.escalate
+    ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
+    : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
+  return resolveWorldChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
+    shuffleOptions: settings.shuffleOptions
+  });
+}
+
+export function computeWorldRound(modeState, nowMs) {
+  const ms = modeState || {};
+  const roomPhase = ms.phase || (ms.mode === 'free' ? 'free' : (ms.stages ? 'lobby' : 'playing'));
+  const mode = (ms.mode && WORLD_MODE_TIMINGS[ms.mode]) ? ms.mode : 'tiles';
+
+  if (mode === 'free' || roomPhase === 'free') {
+    return {
+      roomPhase: 'free',
       mode: 'free',
       effectiveMode: 'free',
       phase: 'idle',
       roundNum: 0,
+      stageIndex: 0,
+      stageCount: 0,
+      questionIndex: 0,
+      questionCount: 0,
       showRound: 0,
       showNumber: 1,
       isFinale: false,
@@ -2815,14 +3167,214 @@ export function computeWorldRound(modeState, nowMs) {
       timeLeft: 0,
       roundElapsedSec: 0,
       roundSeed: 0,
-      roundKey: 'free'
+      roundKey: 'free',
+      waitingForHostNext: false
     };
   }
-  const epochMs = Number(modeState && modeState.epochMs) || nowMs;
-  const baseSeed = (Number(modeState && modeState.seed) >>> 0) || 12345;
-  const seq = Number(modeState && modeState.seq) || 1;
-  const elapsed = Math.max(0, (nowMs - epochMs) / 1000);
 
+  const hasStages = Array.isArray(ms.stages) && ms.stages.length > 0;
+  const seq = Number(ms.seq) || 1;
+  const baseSeed = (Number(ms.seed) >>> 0) || 12345;
+
+  if (hasStages || roomPhase === 'lobby' || roomPhase === 'between' || roomPhase === 'done' || ms.quizSnapshot) {
+    const stages = resolveWorldStages(ms);
+    const stageCount = stages.length;
+    const stageIndex = Math.max(0, Math.min(stageCount - 1, Math.floor(Number(ms.stageIndex) || 0)));
+    const activeStage = stages[stageIndex] || stages[0];
+    const lockedMode = activeStage.mode;
+    const totalQ = getWorldStageQuestionCount(ms, stageIndex);
+    const settings = normalizeWorldSettings(ms.settings);
+
+    if (roomPhase === 'lobby') {
+      return {
+        roomPhase: 'lobby',
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        phase: 'lobby',
+        roundNum: 0,
+        stageIndex: 0,
+        stageCount: stageCount,
+        questionIndex: 0,
+        questionCount: totalQ,
+        showRound: 1,
+        showNumber: 1,
+        isFinale: false,
+        escalation: WORLD_ESCALATION_TIERS[0],
+        timeLeft: 0,
+        roundElapsedSec: 0,
+        roundSeed: 0,
+        roundKey: 'lobby',
+        waitingForHostNext: false
+      };
+    }
+
+    if (roomPhase === 'between') {
+      const nextStage = stages[stageIndex + 1] || null;
+      return {
+        roomPhase: 'between',
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        nextStageMode: nextStage ? nextStage.mode : null,
+        phase: 'between',
+        roundNum: totalQ,
+        stageIndex: stageIndex,
+        stageCount: stageCount,
+        questionIndex: totalQ,
+        questionCount: totalQ,
+        showRound: stageIndex + 1,
+        showNumber: 1,
+        isFinale: false,
+        escalation: WORLD_ESCALATION_TIERS[0],
+        timeLeft: 0,
+        roundElapsedSec: 0,
+        roundSeed: 0,
+        roundKey: seq + '_between_' + stageIndex,
+        waitingForHostNext: true
+      };
+    }
+
+    if (roomPhase === 'done') {
+      return {
+        roomPhase: 'done',
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        phase: 'done',
+        roundNum: totalQ,
+        stageIndex: stageIndex,
+        stageCount: stageCount,
+        questionIndex: totalQ,
+        questionCount: totalQ,
+        showRound: stageCount,
+        showNumber: 1,
+        isFinale: false,
+        escalation: WORLD_ESCALATION_TIERS[0],
+        timeLeft: 0,
+        roundElapsedSec: 0,
+        roundSeed: 0,
+        roundKey: seq + '_done',
+        waitingForHostNext: false
+      };
+    }
+
+    // Active locked stage
+    const mCfg = WORLD_MODE_TIMINGS[lockedMode] || WORLD_MODE_TIMINGS.tiles;
+    const baseRoundSec = settings.roundSec > 0 ? settings.roundSec : mCfg.roundSec;
+    const baseRevealSec = settings.revealSec > 0 ? settings.revealSec : mCfg.revealSec;
+
+    if (!settings.autoAdvance) {
+      const manualQ = Math.max(0, Math.min(Math.max(0, totalQ - 1), Math.floor(Number(ms.questionIndex) || 0)));
+      const mEsc = settings.escalate ? WORLD_ESCALATION_TIERS[Math.min(WORLD_ESCALATION_TIERS.length - 1, manualQ)] : WORLD_ESCALATION_TIERS[0];
+      const mRoundSec = settings.escalate ? Math.max(4.5, Number((baseRoundSec * mEsc.timerFactor).toFixed(2))) : baseRoundSec;
+      const qEpoch = Number(ms.questionEpochMs) || Number(ms.epochMs) || nowMs;
+      const qElapsed = Math.max(0, (nowMs - qEpoch) / 1000);
+      const mPhase = qElapsed < mRoundSec ? 'countdown' : 'reveal';
+      const mTimeLeft = mPhase === 'countdown' ? (mRoundSec - qElapsed) : 0;
+      const mRoundSeed = hashWorldSeed(baseSeed + ':s' + stageIndex + ':q' + manualQ);
+      return {
+        roomPhase: 'playing',
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        phase: mPhase,
+        roundNum: manualQ,
+        stageIndex: stageIndex,
+        stageCount: stageCount,
+        questionIndex: manualQ,
+        questionCount: totalQ,
+        showRound: stageIndex + 1,
+        showNumber: 1,
+        isFinale: stageCount > 1 && stageIndex === stageCount - 1,
+        escalation: mEsc,
+        timeLeft: Number(mTimeLeft.toFixed(2)),
+        roundElapsedSec: Number(qElapsed.toFixed(2)),
+        roundSeed: mRoundSeed,
+        roundKey: seq + '_s' + stageIndex + '_q' + manualQ,
+        waitingForHostNext: mPhase === 'reveal'
+      };
+    }
+
+    const stageEpoch = Number(ms.epochMs) || nowMs;
+    const stageElapsed = Math.max(0, (nowMs - stageEpoch) / 1000);
+    let qCursor = 0;
+    let tCursor = 0;
+    let found = false;
+    let activeEsc = WORLD_ESCALATION_TIERS[0];
+    let activeRDur = baseRoundSec;
+
+    for (let q = 0; q < totalQ; q++) {
+      const qEsc = settings.escalate ? WORLD_ESCALATION_TIERS[Math.min(WORLD_ESCALATION_TIERS.length - 1, q)] : WORLD_ESCALATION_TIERS[0];
+      const rDur = settings.escalate ? Math.max(4.5, Number((baseRoundSec * qEsc.timerFactor).toFixed(2))) : baseRoundSec;
+      const cDur = rDur + baseRevealSec;
+      if (stageElapsed < tCursor + cDur) {
+        qCursor = q;
+        activeEsc = qEsc;
+        activeRDur = rDur;
+        found = true;
+        break;
+      }
+      tCursor += cDur;
+    }
+
+    if (!found) {
+      const endedAgo = Math.max(0, stageElapsed - tCursor);
+      const hasMoreStages = stageIndex + 1 < stageCount;
+      const nextPhase = hasMoreStages ? 'between' : 'done';
+      return {
+        roomPhase: nextPhase,
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        nextStageMode: hasMoreStages ? stages[stageIndex + 1].mode : null,
+        phase: nextPhase,
+        roundNum: totalQ,
+        stageIndex: stageIndex,
+        stageCount: stageCount,
+        questionIndex: totalQ,
+        questionCount: totalQ,
+        lastQuestionIndex: Math.max(0, totalQ - 1),
+        lastRoundKey: seq + '_s' + stageIndex + '_q' + Math.max(0, totalQ - 1),
+        endedAgoSec: Number(endedAgo.toFixed(2)),
+        showRound: stageIndex + 1,
+        showNumber: 1,
+        isFinale: false,
+        escalation: WORLD_ESCALATION_TIERS[0],
+        timeLeft: 0,
+        roundElapsedSec: Number(endedAgo.toFixed(2)),
+        roundSeed: 0,
+        roundKey: hasMoreStages ? (seq + '_between_' + stageIndex) : (seq + '_done'),
+        waitingForHostNext: hasMoreStages
+      };
+    }
+
+    const inCycle = Math.max(0, stageElapsed - tCursor);
+    const cycleSec = activeRDur + baseRevealSec;
+    const rPhase = inCycle < activeRDur ? 'countdown' : 'reveal';
+    const rTimeLeft = rPhase === 'countdown' ? (activeRDur - inCycle) : (cycleSec - inCycle);
+    const sRoundSeed = hashWorldSeed(baseSeed + ':s' + stageIndex + ':q' + qCursor);
+    return {
+      roomPhase: 'playing',
+      mode: lockedMode,
+      effectiveMode: lockedMode,
+      phase: rPhase,
+      roundNum: qCursor,
+      stageIndex: stageIndex,
+      stageCount: stageCount,
+      questionIndex: qCursor,
+      questionCount: totalQ,
+      showRound: stageIndex + 1,
+      showNumber: 1,
+      isFinale: stageCount > 1 && stageIndex === stageCount - 1,
+      escalation: activeEsc,
+      timeLeft: Number(rTimeLeft.toFixed(2)),
+      roundElapsedSec: Number(inCycle.toFixed(2)),
+      roundSeed: sRoundSeed,
+      roundKey: seq + '_s' + stageIndex + '_q' + qCursor,
+      waitingForHostNext: false
+    };
+  }
+
+  // Legacy continuous mode compatibility
+  const cfg = WORLD_MODE_TIMINGS[mode];
+  const epochMs = Number(ms.epochMs) || nowMs;
+  const elapsed = Math.max(0, (nowMs - epochMs) / 1000);
   let roundNum = 0;
   let tCursor = 0;
   const maxRamp = WORLD_ESCALATION_TIERS.length - 1;
@@ -2842,7 +3394,6 @@ export function computeWorldRound(modeState, nowMs) {
     roundNum += extra;
     tCursor += extra * maxCDur;
   }
-
   const esc = WORLD_ESCALATION_TIERS[Math.min(maxRamp, roundNum)];
   const activeRoundSec = Math.max(4.5, Number((cfg.roundSec * esc.timerFactor).toFixed(2)));
   const cycleSec = activeRoundSec + cfg.revealSec;
@@ -2856,10 +3407,15 @@ export function computeWorldRound(modeState, nowMs) {
   const effectiveMode = mode === 'mix' ? WORLD_MIX_ROTATION[roundNum % WORLD_MIX_ROTATION.length] : mode;
 
   return {
+    roomPhase: 'playing',
     mode: mode,
     effectiveMode: effectiveMode,
     phase: phase,
     roundNum: roundNum,
+    stageIndex: 0,
+    stageCount: 1,
+    questionIndex: roundNum,
+    questionCount: 0,
     showRound: showRound,
     showNumber: showNumber,
     isFinale: isFinale,
@@ -2867,19 +3423,47 @@ export function computeWorldRound(modeState, nowMs) {
     timeLeft: Number(timeLeft.toFixed(2)),
     roundElapsedSec: Number(inCycle.toFixed(2)),
     roundSeed: roundSeed,
-    roundKey: seq + '_' + mode + '_' + roundNum
+    roundKey: seq + '_' + mode + '_' + roundNum,
+    waitingForHostNext: false
   };
 }
 
-function buildRoundDescriptor(modeState, roundNum) {
-  const mode = (modeState && WORLD_MODE_TIMINGS[modeState.mode]) ? modeState.mode : 'free';
-  const baseSeed = (Number(modeState && modeState.seed) >>> 0) || 12345;
-  const seq = Number(modeState && modeState.seq) || 1;
+function buildRoundDescriptor(modeState, roundNum, stageIndexOverride) {
+  const ms = modeState || {};
+  const hasStages = Array.isArray(ms.stages) && ms.stages.length > 0;
+  const baseSeed = (Number(ms.seed) >>> 0) || 12345;
+  const seq = Number(ms.seq) || 1;
+  if (hasStages || ms.quizSnapshot) {
+    const stages = resolveWorldStages(ms);
+    const stageIdx = Math.max(0, Math.min(stages.length - 1, Math.floor(Number(stageIndexOverride != null ? stageIndexOverride : ms.stageIndex) || 0)));
+    const lockedMode = stages[stageIdx].mode;
+    const settings = normalizeWorldSettings(ms.settings);
+    const qIdx = Math.max(0, Math.floor(Number(roundNum) || 0));
+    const esc = settings.escalate ? WORLD_ESCALATION_TIERS[Math.min(WORLD_ESCALATION_TIERS.length - 1, qIdx)] : WORLD_ESCALATION_TIERS[0];
+    return {
+      roomPhase: 'playing',
+      mode: lockedMode,
+      effectiveMode: lockedMode,
+      stageIndex: stageIdx,
+      stageCount: stages.length,
+      questionIndex: qIdx,
+      roundNum: qIdx,
+      isFinale: stages.length > 1 && stageIdx === stages.length - 1,
+      escalation: esc,
+      roundSeed: hashWorldSeed(baseSeed + ':s' + stageIdx + ':q' + qIdx),
+      roundKey: seq + '_s' + stageIdx + '_q' + qIdx
+    };
+  }
+  const mode = (ms && WORLD_MODE_TIMINGS[ms.mode]) ? ms.mode : 'free';
   const esc = WORLD_ESCALATION_TIERS[Math.min(WORLD_ESCALATION_TIERS.length - 1, Math.max(0, roundNum))];
   const showRound = (roundNum % 5) + 1;
   return {
+    roomPhase: 'playing',
     mode: mode,
     effectiveMode: mode === 'mix' ? WORLD_MIX_ROTATION[roundNum % WORLD_MIX_ROTATION.length] : mode,
+    stageIndex: 0,
+    stageCount: 1,
+    questionIndex: roundNum,
     roundNum: roundNum,
     isFinale: showRound === 5,
     escalation: esc,
@@ -2892,23 +3476,37 @@ function buildRoundDescriptor(modeState, roundNum) {
  * Server-authoritative round scoring.
  * Never trusts client-supplied `points` or `won`.
  * `roundClaim.roundKey` is used ONLY for round identification & idempotent deduplication.
+ * When bound to a quiz snapshot, scores strictly from the snapshot item + room seed!
  */
 export function evaluateWorldRoundClaim(modeState, currentRound, pRecord, rawClaim) {
   if (!modeState || modeState.mode === 'free' || !currentRound || !rawClaim || typeof rawClaim !== 'object') {
-    return { applied: false, points: 0, won: false };
+    return { applied: false, points: 0, won: false, reason: 'not_playing' };
   }
   const claim = plainObject(rawClaim);
-  const baseKey = text(claim.roundKey).slice(0, 40);
-  if (!baseKey) return { applied: false, points: 0, won: false };
+  const baseKey = text(claim.roundKey).slice(0, 48);
+  if (!baseKey) return { applied: false, points: 0, won: false, reason: 'missing_key' };
 
-  // Match against current round, or immediately preceding round if within 3s rollover grace
+  // Reject scoring in lobby / between / done (except 3s rollover grace for final question of a stage)
   let targetRound = null;
-  if (baseKey === currentRound.roundKey) {
-    targetRound = currentRound;
-  } else if (currentRound.roundNum > 0 && currentRound.roundElapsedSec <= 3.0) {
-    const prev = buildRoundDescriptor(modeState, currentRound.roundNum - 1);
-    if (baseKey === prev.roundKey) targetRound = prev;
+  if (currentRound.roomPhase === 'playing') {
+    if (baseKey === currentRound.roundKey) {
+      targetRound = currentRound;
+    } else if (currentRound.roundNum > 0 && currentRound.roundElapsedSec <= 3.0) {
+      const prev = buildRoundDescriptor(modeState, currentRound.roundNum - 1, currentRound.stageIndex);
+      if (baseKey === prev.roundKey) targetRound = prev;
+    }
+  } else if (
+    (currentRound.roomPhase === 'between' || currentRound.roomPhase === 'done') &&
+    currentRound.lastRoundKey &&
+    baseKey === currentRound.lastRoundKey &&
+    typeof currentRound.endedAgoSec === 'number' &&
+    currentRound.endedAgoSec <= 3.0
+  ) {
+    targetRound = buildRoundDescriptor(modeState, currentRound.lastQuestionIndex, currentRound.stageIndex);
+  } else {
+    return { applied: false, points: 0, won: false, reason: 'not_playing' };
   }
+
   if (!targetRound) return { applied: false, points: 0, won: false, reason: 'stale_round' };
   if (pRecord.spectateRoundKey && pRecord.spectateRoundKey === targetRound.roundKey) {
     return { applied: false, points: 0, won: false, reason: 'spectating' };
@@ -2922,14 +3520,15 @@ export function evaluateWorldRoundClaim(modeState, currentRound, pRecord, rawCla
     return { applied: false, points: 0, won: false, reason: 'duplicate' };
   }
 
-  const ch = resolveWorldChallenge(targetRound.effectiveMode, modeState.topic, targetRound.escalation.tier, targetRound.roundSeed);
+  const ch = resolveWorldChallengeForRoom(modeState, targetRound);
+  if (!ch) return { applied: false, points: 0, won: false, reason: 'no_challenge' };
   let won = false;
   let basePts = WORLD_MODE_BASE_POINTS[targetRound.effectiveMode] || 150;
 
   if (targetRound.effectiveMode === 'piano') {
-    const keyId = text(claim.keyId);
+    const keyId = normalizeWorldPianoKeyId(claim.keyId);
     const ans = text(claim.answer);
-    won = Boolean((keyId && keyId === ch.targetKeyId) || (ans && ans === ch.ans));
+    won = Boolean((keyId && keyId === ch.targetKeyId) || (ans && (ans === ch.ans || normalizeWorldPianoKeyId(ans) === ch.targetKeyId)));
   } else if (targetRound.effectiveMode === 'crown') {
     if (claim.orbIndex != null) {
       const idx = Math.floor(Number(claim.orbIndex));
@@ -2996,9 +3595,64 @@ function cleanWorldName(raw) {
   return out.slice(0, 24);
 }
 
+async function sha256Hex(str) {
+  const bytes = new TextEncoder().encode(String(str || ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const arr = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
+  return hex;
+}
+
+function generateWorldScopedToken() {
+  const raw = new Uint8Array(24);
+  crypto.getRandomValues(raw);
+  return 'wqt_' + bytesToB64url(raw);
+}
+
+async function resolveWorldQuizActor(request, env, opts = {}) {
+  const token = bearer(request);
+  const cors = corsHeaders(request);
+  if (!token) return { error: jsonResponse({ ok: false, error: 'unauthorized' }, 401, cors) };
+  if (token.startsWith('wqt_')) {
+    if (!opts.allowScopedToken) {
+      return { error: jsonResponse({ ok: false, error: 'scoped_token_forbidden' }, 403, cors) };
+    }
+    const tokenHash = await sha256Hex(token);
+    const row = await env.DB.prepare(
+      'SELECT id, school_id, teacher_sub, label, revoked_at FROM world_quiz_tokens WHERE token_hash = ?'
+    ).bind(tokenHash).first();
+    if (!row || text(row.revoked_at)) {
+      return { error: jsonResponse({ ok: false, error: 'invalid_token' }, 401, cors) };
+    }
+    return {
+      authenticated: true,
+      teacher: true,
+      scoped: true,
+      tokenId: text(row.id),
+      schoolId: text(row.school_id),
+      sub: text(row.teacher_sub)
+    };
+  }
+  const actor = await liveActor(request, env);
+  if (actor.error) return { error: actor.error };
+  if (!actor.teacher) return { error: jsonResponse({ ok: false, error: 'forbidden' }, 403, cors) };
+  return {
+    authenticated: true,
+    teacher: true,
+    scoped: false,
+    schoolId: actor.schoolId,
+    sub: actor.sub
+  };
+}
+
 async function resolveWorldActor(request, env, body) {
   const token = bearer(request);
   if (token) {
+    // Scoped quiz-draft tokens are strictly forbidden on /world/sync and /world/host
+    if (token.startsWith('wqt_')) {
+      return { error: jsonResponse({ ok: false, error: 'scoped_token_forbidden' }, 403, corsHeaders(request)) };
+    }
     const actor = await liveActor(request, env);
     if (actor.error) return { error: actor.error };
     if (actor.teacher) {
@@ -3008,6 +3662,7 @@ async function resolveWorldActor(request, env, body) {
         authenticated: true,
         teacher: true,
         schoolId: actor.schoolId,
+        sub: actor.sub,
         id: 'teacher:' + actor.sub,
         clientKey: 'auth:' + actor.sub,
         name: tName,
@@ -3021,6 +3676,7 @@ async function resolveWorldActor(request, env, body) {
       authenticated: true,
       teacher: false,
       schoolId: actor.schoolId,
+      sub: actor.sub,
       id: actor.player.id,
       clientKey: 'auth:' + actor.player.id,
       name: actor.player.name,
@@ -3039,6 +3695,7 @@ async function resolveWorldActor(request, env, body) {
     authenticated: false,
     teacher: false,
     schoolId: 'public',
+    sub: '',
     id: pid,
     clientKey: clientKey,
     name: name,
@@ -3090,6 +3747,23 @@ async function clearWorldRoomPlayers(db, storageCode) {
   await db.prepare('DELETE FROM world_players WHERE room_code = ?').bind(storageCode).run();
 }
 
+async function resetWorldPlayersScores(db, storageCode, nowIso) {
+  const rows = await readWorldPlayers(db, storageCode);
+  for (let i = 0; i < rows.length; i++) {
+    const pid = rows[i].player && rows[i].player.id;
+    if (!pid) continue;
+    await mutateWorldPlayerCas(db, storageCode, pid, nowIso, (rec) => {
+      if (!rec || !rec.player) return { ok: true, write: false };
+      const next = Object.assign({}, rec.player);
+      next.score = 0;
+      next.streak = 0;
+      next.awardedRounds = {};
+      next.spectateRoundKey = '';
+      return { ok: true, player: next, write: true };
+    });
+  }
+}
+
 function isWorldRoomExpired(state, nowMs) {
   if (!state) return true;
   const ttl = state.schoolId === 'public' ? WORLD_PUBLIC_IDLE_TTL_MS : WORLD_ROOM_IDLE_TTL_MS;
@@ -3097,10 +3771,41 @@ function isWorldRoomExpired(state, nowMs) {
   return exp > 0 && nowMs > exp;
 }
 
+function normalizeIncomingStages(rawStages, fallbackMode, quizItems) {
+  const itemSet = Array.isArray(quizItems) ? new Set(quizItems.map((it) => it.id)) : null;
+  if (Array.isArray(rawStages) && rawStages.length > 0) {
+    const out = [];
+    for (let i = 0; i < rawStages.length && out.length < 12; i++) {
+      const st = rawStages[i];
+      if (!st || typeof st !== 'object') continue;
+      const m = String(st.mode || '').trim().toLowerCase();
+      if (!WORLD_SCORED_MODES.has(m)) continue;
+      let qIds = Array.isArray(st.questionIds)
+        ? st.questionIds.map((q) => String(q || '').trim()).filter((q) => (!itemSet || itemSet.has(q)))
+        : [];
+      const qCount = Math.max(1, Math.min(40, Math.floor(Number(st.questionCount) || 5)));
+      if (itemSet && !qIds.length) continue;
+      out.push({ mode: m, questionIds: qIds, questionCount: qIds.length || qCount });
+    }
+    if (out.length) return out;
+  }
+  if (fallbackMode === 'mix') {
+    return buildWorldMixPresetStages(quizItems || []);
+  }
+  const m = WORLD_SCORED_MODES.has(fallbackMode) ? fallbackMode : 'tiles';
+  const ids = Array.isArray(quizItems) ? quizItems.map((it) => it.id) : [];
+  return [{ mode: m, questionIds: ids, questionCount: ids.length || 5 }];
+}
+
 function createFreshRoomState(storageCode, displayCode, actor, initMs, nowMs) {
   const ttl = actor.schoolId === 'public' ? WORLD_PUBLIC_IDLE_TTL_MS : WORLD_ROOM_IDLE_TTL_MS;
+  const rawMode = VALID_WORLD_MODES.has(initMs.mode) ? initMs.mode : 'tiles';
+  const isFree = rawMode === 'free';
+  const stages = isFree ? [] : normalizeIncomingStages(initMs.stages, rawMode, null);
+  const lockedFirstMode = isFree ? 'free' : stages[0].mode;
+  const settings = normalizeWorldSettings(initMs.settings);
   return {
-    v: 3,
+    v: 4,
     storageCode: storageCode,
     code: displayCode,
     schoolId: actor.schoolId,
@@ -3112,10 +3817,20 @@ function createFreshRoomState(storageCode, displayCode, actor, initMs, nowMs) {
     lastActivityAt: nowMs,
     expiresAt: nowMs + ttl,
     modeState: {
-      mode: VALID_WORLD_MODES.has(initMs.mode) ? initMs.mode : 'mix',
+      phase: isFree ? 'free' : 'lobby',
+      mode: lockedFirstMode,
       topic: VALID_WORLD_TOPICS.has(initMs.topic) ? initMs.topic : 'mixed',
       level: VALID_WORLD_LEVELS.has(initMs.level) ? initMs.level : 'auto',
-      epochMs: nowMs,
+      stages: stages,
+      stageIndex: 0,
+      questionIndex: 0,
+      quizId: '',
+      quizTitle: '',
+      quizStatus: '',
+      quizSnapshot: null,
+      settings: settings,
+      epochMs: 0,
+      questionEpochMs: 0,
       seed: (Math.floor(Number(initMs.seed)) >>> 0) || ((nowMs ^ 0x5a3c91) >>> 0),
       seq: 1,
       hostId: actor.id,
@@ -3126,17 +3841,37 @@ function createFreshRoomState(storageCode, displayCode, actor, initMs, nowMs) {
   };
 }
 
+function isRoomMidStagePlaying(state, nowMs) {
+  if (!state || !state.modeState) return false;
+  if (state.modeState.mode === 'free' || state.modeState.phase === 'free') return false;
+  const info = computeWorldRound(state.modeState, nowMs);
+  return info.roomPhase === 'playing';
+}
+
 function applyWorldModeSwitch(state, actor, ms, nowMs) {
-  const nextMode = VALID_WORLD_MODES.has(ms && ms.mode) ? ms.mode : (state.modeState ? state.modeState.mode : 'mix');
+  const rawMode = VALID_WORLD_MODES.has(ms && ms.mode) ? ms.mode : (state.modeState ? state.modeState.mode : 'tiles');
   const nextTopic = VALID_WORLD_TOPICS.has(ms && ms.topic) ? ms.topic : (state.modeState ? state.modeState.topic : 'mixed');
   const nextLevel = VALID_WORLD_LEVELS.has(ms && ms.level) ? ms.level : 'auto';
   const nextSeed = (Math.floor(Number(ms && ms.seed)) >>> 0) || ((nowMs ^ 0x5a3c91) >>> 0);
   const nextSeq = state.modeState ? (num(state.modeState.seq) + 1) : 1;
+  const isFree = rawMode === 'free';
+  const stages = isFree ? [] : normalizeIncomingStages(ms && ms.stages, rawMode, null);
+  const settings = normalizeWorldSettings((ms && ms.settings) || (state.modeState && state.modeState.settings));
   state.modeState = {
-    mode: nextMode,
+    phase: isFree ? 'free' : 'lobby',
+    mode: isFree ? 'free' : stages[0].mode,
     topic: nextTopic,
     level: nextLevel,
-    epochMs: nowMs,
+    stages: stages,
+    stageIndex: 0,
+    questionIndex: 0,
+    quizId: (state.modeState && state.modeState.quizId) || '',
+    quizTitle: (state.modeState && state.modeState.quizTitle) || '',
+    quizStatus: (state.modeState && state.modeState.quizStatus) || '',
+    quizSnapshot: null,
+    settings: settings,
+    epochMs: 0,
+    questionEpochMs: 0,
     seed: nextSeed,
     seq: nextSeq,
     hostId: actor.id,
@@ -3164,7 +3899,6 @@ async function mutateWorldRoomCas(db, storageCode, nowIso, mutator) {
         ).bind(storageCode, nextState.schoolId, nextState.hostId, 1, JSON.stringify(nextState), nowIso).run();
         return Object.assign({ state: nextState, version: 1, retries: attempt }, outcome);
       } catch (err) {
-        // Concurrent INSERT race: retry against newly created row
         await casYield(attempt + 1);
         continue;
       }
@@ -3197,7 +3931,6 @@ async function mutateWorldPlayerCas(db, storageCode, playerId, nowIso, mutator) 
         ).bind(storageCode, playerId, 1, JSON.stringify(nextPlayer), nowIso).run();
         return Object.assign({ player: nextPlayer, version: 1, retries: attempt }, outcome);
       } catch (err) {
-        // Concurrent INSERT race for same player: retry via UPDATE CAS
         await casYield(attempt + 1);
         continue;
       }
@@ -3249,11 +3982,226 @@ function publicWorldPlayersList(playerRows, roomState, currentRoundKey, nowMs) {
   return active.slice(0, 50);
 }
 
+async function handleWorldQuizzesApi(request, env, path, cors, nowIso) {
+  const isQuizzesRoot = path === '/world/quizzes';
+  const quizIdMatch = /^\/world\/quizzes\/([A-Za-z0-9_-]{3,48})(?:\/(delete))?$/.exec(path);
+  const isTokensRoot = path === '/world/quiz-tokens';
+  const isTokensRevoke = path === '/world/quiz-tokens/revoke';
+  if (!isQuizzesRoot && !quizIdMatch && !isTokensRoot && !isTokensRevoke) return null;
+
+  // Token management: real teacher session JWT ONLY (never scoped tokens!)
+  if (isTokensRoot || isTokensRevoke) {
+    const actor = await resolveWorldQuizActor(request, env, { allowScopedToken: false });
+    if (actor.error) return actor.error;
+    if (isTokensRoot && request.method === 'GET') {
+      const loaded = await env.DB.prepare(
+        'SELECT id, school_id, teacher_sub, label, created_at, revoked_at FROM world_quiz_tokens WHERE school_id = ? AND teacher_sub = ?'
+      ).bind(actor.schoolId, actor.sub).all();
+      const rows = ((loaded && loaded.results) || []).filter(
+        (r) => text(r.school_id) === actor.schoolId && text(r.teacher_sub) === actor.sub
+      );
+      return jsonResponse({
+        ok: true,
+        tokens: rows.map((r) => ({
+          id: text(r.id),
+          label: text(r.label),
+          createdAt: text(r.created_at),
+          revokedAt: text(r.revoked_at) || null
+        }))
+      }, 200, cors);
+    }
+    if (isTokensRoot && request.method === 'POST') {
+      let body = {};
+      try { body = await readJson(request); } catch (e) {
+        return jsonResponse({ ok: false, error: 'bad_json' }, 400, cors);
+      }
+      const label = sanitizeWorldQuizText(body && body.label, 40) || 'AI 出題助手';
+      const id = newId('wqt_');
+      const rawToken = generateWorldScopedToken();
+      const tokenHash = await sha256Hex(rawToken);
+      await env.DB.prepare(
+        'INSERT INTO world_quiz_tokens (id, school_id, teacher_sub, label, token_hash, created_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, NULL)'
+      ).bind(id, actor.schoolId, actor.sub, label, tokenHash, nowIso).run();
+      return jsonResponse({
+        ok: true,
+        token: rawToken,
+        tokenId: id,
+        label: label,
+        createdAt: nowIso
+      }, 200, cors);
+    }
+    if (isTokensRevoke && request.method === 'POST') {
+      let body = {};
+      try { body = await readJson(request); } catch (e) {
+        return jsonResponse({ ok: false, error: 'bad_json' }, 400, cors);
+      }
+      const tokenId = text(body && body.id).slice(0, 64);
+      if (!tokenId) return jsonResponse({ ok: false, error: 'missing_id' }, 400, cors);
+      const existing = await env.DB.prepare(
+        'SELECT id, school_id, teacher_sub FROM world_quiz_tokens WHERE id = ?'
+      ).bind(tokenId).first();
+      if (!existing) return jsonResponse({ ok: false, error: 'not_found' }, 404, cors);
+      if (text(existing.school_id) !== actor.schoolId || text(existing.teacher_sub) !== actor.sub) {
+        return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+      }
+      await env.DB.prepare(
+        'UPDATE world_quiz_tokens SET revoked_at = ? WHERE id = ? AND school_id = ? AND teacher_sub = ?'
+      ).bind(nowIso, tokenId, actor.schoolId, actor.sub).run();
+      return jsonResponse({ ok: true, id: tokenId, revokedAt: nowIso }, 200, cors);
+    }
+    return jsonResponse({ ok: false, error: 'method_not_allowed' }, 405, cors);
+  }
+
+  // Quiz deletion: real teacher session JWT ONLY
+  if (quizIdMatch && (request.method === 'DELETE' || (request.method === 'POST' && quizIdMatch[2] === 'delete'))) {
+    const actor = await resolveWorldQuizActor(request, env, { allowScopedToken: false });
+    if (actor.error) return actor.error;
+    const qid = quizIdMatch[1];
+    const existing = await env.DB.prepare(
+      'SELECT id, school_id, teacher_sub FROM world_quizzes WHERE id = ?'
+    ).bind(qid).first();
+    if (!existing) return jsonResponse({ ok: false, error: 'not_found' }, 404, cors);
+    if (text(existing.school_id) !== actor.schoolId || text(existing.teacher_sub) !== actor.sub) {
+      return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+    }
+    await env.DB.prepare(
+      'DELETE FROM world_quizzes WHERE id = ? AND school_id = ? AND teacher_sub = ?'
+    ).bind(qid, actor.schoolId, actor.sub).run();
+    return jsonResponse({ ok: true, deleted: qid }, 200, cors);
+  }
+
+  // Quiz list / read / create / update: teacher session JWT OR revocable scoped AI token
+  const actor = await resolveWorldQuizActor(request, env, { allowScopedToken: true });
+  if (actor.error) return actor.error;
+
+  if (isQuizzesRoot && request.method === 'GET') {
+    const loaded = await env.DB.prepare(
+      'SELECT id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at FROM world_quizzes WHERE school_id = ? AND teacher_sub = ?'
+    ).bind(actor.schoolId, actor.sub).all();
+    const rows = ((loaded && loaded.results) || []).filter(
+      (r) => text(r.school_id) === actor.schoolId && text(r.teacher_sub) === actor.sub
+    );
+    return jsonResponse({
+      ok: true,
+      quizzes: rows.map((row) => {
+        let items = [];
+        let stages = [];
+        let settings = {};
+        try { items = JSON.parse(row.items); } catch (e) { items = []; }
+        try { stages = JSON.parse(row.stages || '[]'); } catch (e) { stages = []; }
+        try { settings = JSON.parse(row.settings || '{}'); } catch (e) { settings = {}; }
+        return {
+          id: text(row.id),
+          title: text(row.title),
+          brief: text(row.brief),
+          status: text(row.status) === 'ready' ? 'ready' : 'draft',
+          count: Array.isArray(items) ? items.length : 0,
+          stageCount: Array.isArray(stages) ? stages.length : 0,
+          stages: Array.isArray(stages) ? stages : [],
+          settings: normalizeWorldSettings(settings),
+          updatedAt: text(row.updated_at)
+        };
+      })
+    }, 200, cors);
+  }
+
+  if (quizIdMatch && !quizIdMatch[2] && request.method === 'GET') {
+    const qid = quizIdMatch[1];
+    const row = await env.DB.prepare(
+      'SELECT id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at FROM world_quizzes WHERE id = ?'
+    ).bind(qid).first();
+    if (!row) return jsonResponse({ ok: false, error: 'not_found' }, 404, cors);
+    if (text(row.school_id) !== actor.schoolId || text(row.teacher_sub) !== actor.sub) {
+      return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+    }
+    let items = [], stages = [], settings = {};
+    try { items = JSON.parse(row.items); } catch (e) {}
+    try { stages = JSON.parse(row.stages || '[]'); } catch (e) {}
+    try { settings = JSON.parse(row.settings || '{}'); } catch (e) {}
+    return jsonResponse({
+      ok: true,
+      quiz: {
+        id: text(row.id),
+        title: text(row.title),
+        brief: text(row.brief),
+        status: text(row.status) === 'ready' ? 'ready' : 'draft',
+        items: Array.isArray(items) ? items : [],
+        stages: Array.isArray(stages) ? stages : [],
+        settings: normalizeWorldSettings(settings),
+        updatedAt: text(row.updated_at)
+      }
+    }, 200, cors);
+  }
+
+  if (isQuizzesRoot && request.method === 'POST') {
+    let rawText = '';
+    try { rawText = await request.text(); } catch (e) {
+      return jsonResponse({ ok: false, error: 'bad_json' }, 400, cors);
+    }
+    if (new TextEncoder().encode(rawText).length > WORLD_QUIZ_MAX_BYTES) {
+      return jsonResponse({ ok: false, error: 'quiz_too_large' }, 413, cors);
+    }
+    let body = null;
+    try { body = JSON.parse(rawText); } catch (e) {
+      return jsonResponse({ ok: false, error: 'bad_json' }, 400, cors);
+    }
+    const norm = normalizeWorldQuiz(body, { forceDraft: actor.scoped === true });
+    if (!norm.ok) return jsonResponse({ ok: false, error: norm.error }, 400, cors);
+
+    const packedItems = JSON.stringify(norm.quiz.items);
+    const packedStages = JSON.stringify(norm.quiz.stages);
+    const packedSettings = JSON.stringify(norm.quiz.settings);
+    if ((packedItems.length + packedStages.length + packedSettings.length) > WORLD_QUIZ_MAX_BYTES) {
+      return jsonResponse({ ok: false, error: 'quiz_too_large' }, 413, cors);
+    }
+
+    const existingId = text(body && body.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+    if (existingId) {
+      const existing = await env.DB.prepare(
+        'SELECT id, school_id, teacher_sub FROM world_quizzes WHERE id = ?'
+      ).bind(existingId).first();
+      if (!existing) return jsonResponse({ ok: false, error: 'not_found' }, 404, cors);
+      if (text(existing.school_id) !== actor.schoolId || text(existing.teacher_sub) !== actor.sub) {
+        return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+      }
+      await env.DB.prepare(
+        'UPDATE world_quizzes SET title = ?, brief = ?, status = ?, items = ?, stages = ?, settings = ?, updated_at = ? WHERE id = ? AND school_id = ? AND teacher_sub = ?'
+      ).bind(
+        norm.quiz.title, norm.quiz.brief, norm.quiz.status, packedItems, packedStages, packedSettings, nowIso,
+        existingId, actor.schoolId, actor.sub
+      ).run();
+      return jsonResponse({
+        ok: true,
+        quiz: Object.assign({ id: existingId, updatedAt: nowIso }, norm.quiz)
+      }, 200, cors);
+    }
+
+    const id = newId('wq_');
+    await env.DB.prepare(
+      'INSERT INTO world_quizzes (id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      id, actor.schoolId, actor.sub, norm.quiz.title, norm.quiz.brief, norm.quiz.status,
+      packedItems, packedStages, packedSettings, nowIso
+    ).run();
+    return jsonResponse({
+      ok: true,
+      quiz: Object.assign({ id: id, updatedAt: nowIso }, norm.quiz)
+    }, 200, cors);
+  }
+
+  return jsonResponse({ ok: false, error: 'method_not_allowed' }, 405, cors);
+}
+
 async function handleWorld3D(request, env, path, cors) {
-  if ((path !== '/world/sync' && path !== '/world/host') || request.method !== 'POST') return null;
+  if (!path.startsWith('/world/')) return null;
   const nowMs = clockMs(env);
   const nowIso = new Date(nowMs).toISOString();
   try {
+    const quizResp = await handleWorldQuizzesApi(request, env, path, cors, nowIso);
+    if (quizResp) return quizResp;
+
+    if ((path !== '/world/sync' && path !== '/world/host') || request.method !== 'POST') return null;
+
     let body = null;
     try { body = await readJson(request); } catch (e) {
       return jsonResponse({ ok: false, error: 'bad_json' }, 400, cors);
@@ -3270,6 +4218,39 @@ async function handleWorld3D(request, env, path, cors) {
     if (path === '/world/host') {
       const action = text(safeBody.action);
       const targetId = text(safeBody.targetId).slice(0, 80);
+      let shouldResetScores = false;
+
+      // Pre-load and validate custom quiz outside CAS retry loop when quizId is provided
+      const reqQuizId = text(safeBody.quizId || (safeBody.modeState && safeBody.modeState.quizId)).slice(0, 48);
+      let loadedQuiz = null;
+      if ((action === 'start_show' || action === 'configure_lobby') && reqQuizId) {
+        if (!actor.teacher) {
+          return jsonResponse({ ok: false, error: 'teacher_required_for_quiz' }, 403, cors);
+        }
+        const qRow = await env.DB.prepare(
+          'SELECT id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at FROM world_quizzes WHERE id = ?'
+        ).bind(reqQuizId).first();
+        if (!qRow) return jsonResponse({ ok: false, error: 'quiz_not_found' }, 404, cors);
+        if (text(qRow.school_id) !== actor.schoolId || text(qRow.teacher_sub) !== actor.sub) {
+          return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+        }
+        let items = [], stages = [], settings = {};
+        try { items = JSON.parse(qRow.items); } catch (e) {}
+        try { stages = JSON.parse(qRow.stages || '[]'); } catch (e) {}
+        try { settings = JSON.parse(qRow.settings || '{}'); } catch (e) {}
+        loadedQuiz = {
+          id: text(qRow.id),
+          title: text(qRow.title),
+          status: text(qRow.status) === 'ready' ? 'ready' : 'draft',
+          items: Array.isArray(items) ? items : [],
+          stages: Array.isArray(stages) ? stages : [],
+          settings: normalizeWorldSettings(settings)
+        };
+        if (action === 'start_show' && loadedQuiz.status !== 'ready') {
+          return jsonResponse({ ok: false, error: 'quiz_not_ready' }, 400, cors);
+        }
+      }
+
       const roomOutcome = await mutateWorldRoomCas(env.DB, storageCode, nowIso, async (rec) => {
         if (!rec || isWorldRoomExpired(rec.state, nowMs)) {
           return { ok: false, error: 'not_found', status: 404, write: false };
@@ -3287,8 +4268,196 @@ async function handleWorld3D(request, env, path, cors) {
           st.teacherHosted = true;
           st.requireAuth = true;
         }
-        if (action === 'switch_mode' || action === 'reset_round') {
+
+        const curInfo = computeWorldRound(st.modeState, nowMs);
+        const curPhase = curInfo.roomPhase;
+        const ttl = st.schoolId === 'public' ? WORLD_PUBLIC_IDLE_TTL_MS : WORLD_ROOM_IDLE_TTL_MS;
+
+        if (action === 'switch_mode') {
+          // Strictly forbid switching terrain while a stage is actively playing!
+          if (curPhase === 'playing') {
+            return { ok: false, error: 'mode_locked', status: 409, write: false };
+          }
           applyWorldModeSwitch(st, actor, plainObject(safeBody.modeState), nowMs);
+        } else if (action === 'configure_lobby') {
+          if (curPhase === 'playing') {
+            return { ok: false, error: 'mode_locked', status: 409, write: false };
+          }
+          const incomingMs = plainObject(safeBody.modeState);
+          const nextSettings = normalizeWorldSettings(safeBody.settings || incomingMs.settings || (st.modeState && st.modeState.settings));
+          const nextTopic = VALID_WORLD_TOPICS.has(safeBody.topic || incomingMs.topic)
+            ? (safeBody.topic || incomingMs.topic)
+            : ((st.modeState && st.modeState.topic) || 'mixed');
+          const rawMode = VALID_WORLD_MODES.has(safeBody.mode || incomingMs.mode)
+            ? (safeBody.mode || incomingMs.mode)
+            : ((st.modeState && st.modeState.mode) || 'tiles');
+          const isFree = rawMode === 'free';
+          const itemsForStages = loadedQuiz ? loadedQuiz.items : null;
+          const rawStages = safeBody.stages || incomingMs.stages || (loadedQuiz ? loadedQuiz.stages : null);
+          const nextStages = isFree ? [] : normalizeIncomingStages(rawStages, rawMode, itemsForStages);
+          const keepPhase = curPhase === 'between' ? 'between' : (isFree ? 'free' : 'lobby');
+          st.modeState = Object.assign({}, st.modeState, {
+            phase: keepPhase,
+            mode: isFree ? 'free' : nextStages[Math.min(nextStages.length - 1, Math.max(0, num(st.modeState && st.modeState.stageIndex)))].mode,
+            topic: nextTopic,
+            stages: nextStages,
+            settings: nextSettings,
+            quizId: loadedQuiz ? loadedQuiz.id : (safeBody.clearQuiz ? '' : ((st.modeState && st.modeState.quizId) || '')),
+            quizTitle: loadedQuiz ? loadedQuiz.title : (safeBody.clearQuiz ? '' : ((st.modeState && st.modeState.quizTitle) || '')),
+            quizStatus: loadedQuiz ? loadedQuiz.status : (safeBody.clearQuiz ? '' : ((st.modeState && st.modeState.quizStatus) || '')),
+            seq: num(st.modeState && st.modeState.seq) + 1,
+            hostId: actor.id,
+            hostName: actor.name,
+            ts: nowMs
+          });
+        } else if (action === 'start_show') {
+          if (curPhase === 'playing') {
+            return { ok: false, error: 'already_playing', status: 409, write: false };
+          }
+          // If room already referenced a quizId without body.quizId, validate it now
+          let activeQuiz = loadedQuiz;
+          if (!activeQuiz && !safeBody.useBuiltin && st.modeState && st.modeState.quizId) {
+            if (!actor.teacher) return { ok: false, error: 'teacher_required_for_quiz', status: 403, write: false };
+            const qRow = await env.DB.prepare(
+              'SELECT id, school_id, teacher_sub, title, status, items, stages, settings FROM world_quizzes WHERE id = ?'
+            ).bind(st.modeState.quizId).first();
+            if (!qRow) return { ok: false, error: 'quiz_not_found', status: 404, write: false };
+            if (text(qRow.school_id) !== actor.schoolId || text(qRow.teacher_sub) !== actor.sub) {
+              return { ok: false, error: 'forbidden', status: 403, write: false };
+            }
+            if (text(qRow.status) !== 'ready') {
+              return { ok: false, error: 'quiz_not_ready', status: 400, write: false };
+            }
+            let items = [], stages = [], settings = {};
+            try { items = JSON.parse(qRow.items); } catch (e) {}
+            try { stages = JSON.parse(qRow.stages || '[]'); } catch (e) {}
+            try { settings = JSON.parse(qRow.settings || '{}'); } catch (e) {}
+            activeQuiz = {
+              id: text(qRow.id),
+              title: text(qRow.title),
+              status: 'ready',
+              items: Array.isArray(items) ? items : [],
+              stages: Array.isArray(stages) ? stages : [],
+              settings: normalizeWorldSettings(settings)
+            };
+          }
+
+          const incomingMs = plainObject(safeBody.modeState);
+          const rawMode = VALID_WORLD_MODES.has(safeBody.mode || incomingMs.mode)
+            ? (safeBody.mode || incomingMs.mode)
+            : ((st.modeState && st.modeState.mode) || 'tiles');
+          if (rawMode === 'free' && !activeQuiz && !(safeBody.stages && safeBody.stages.length)) {
+            return { ok: false, error: 'free_not_scored_stage', status: 400, write: false };
+          }
+
+          const nextSettings = normalizeWorldSettings(
+            safeBody.settings || incomingMs.settings || (activeQuiz ? activeQuiz.settings : null) || (st.modeState && st.modeState.settings)
+          );
+          const rawStages = safeBody.stages || incomingMs.stages || (activeQuiz && activeQuiz.stages && activeQuiz.stages.length ? activeQuiz.stages : null) || (st.modeState && st.modeState.stages);
+          const stages = normalizeIncomingStages(rawStages, rawMode, activeQuiz ? activeQuiz.items : null);
+          if (!stages.length) return { ok: false, error: 'bad_stages', status: 400, write: false };
+
+          const nextTopic = VALID_WORLD_TOPICS.has(safeBody.topic || incomingMs.topic)
+            ? (safeBody.topic || incomingMs.topic)
+            : ((st.modeState && st.modeState.topic) || 'mixed');
+          const nextSeed = (Math.floor(Number(safeBody.seed || incomingMs.seed)) >>> 0) || ((nowMs ^ 0x5a3c91) >>> 0);
+          const nextSeq = num(st.modeState && st.modeState.seq) + 1;
+
+          st.modeState = {
+            phase: 'playing',
+            mode: stages[0].mode,
+            topic: nextTopic,
+            level: VALID_WORLD_LEVELS.has(safeBody.level || incomingMs.level) ? (safeBody.level || incomingMs.level) : 'auto',
+            stages: stages,
+            stageIndex: 0,
+            questionIndex: 0,
+            quizId: activeQuiz ? activeQuiz.id : '',
+            quizTitle: activeQuiz ? activeQuiz.title : '',
+            quizStatus: activeQuiz ? 'ready' : '',
+            quizSnapshot: activeQuiz ? {
+              id: activeQuiz.id,
+              title: activeQuiz.title,
+              items: activeQuiz.items
+            } : null,
+            settings: nextSettings,
+            epochMs: nowMs,
+            questionEpochMs: nowMs,
+            seed: nextSeed,
+            seq: nextSeq,
+            hostId: actor.id,
+            hostName: actor.name,
+            ts: nowMs
+          };
+          shouldResetScores = safeBody.resetScores !== false;
+        } else if (action === 'next_question') {
+          if (curPhase !== 'playing') {
+            return { ok: false, error: 'not_playing', status: 409, write: false };
+          }
+          const stages = resolveWorldStages(st.modeState);
+          const stageIdx = Math.max(0, Math.min(stages.length - 1, num(st.modeState.stageIndex)));
+          const totalQ = getWorldStageQuestionCount(st.modeState, stageIdx);
+          const nextQ = curInfo.questionIndex + 1;
+          if (nextQ < totalQ) {
+            st.modeState.questionIndex = nextQ;
+            st.modeState.questionEpochMs = nowMs;
+            // If autoAdvance is true and host skips ahead manually, re-anchor epochMs so timeline stays aligned
+            if (normalizeWorldSettings(st.modeState.settings).autoAdvance) {
+              st.modeState.settings = Object.assign({}, normalizeWorldSettings(st.modeState.settings), { autoAdvance: false });
+            }
+          } else if (stageIdx + 1 < stages.length) {
+            st.modeState.phase = 'between';
+            st.modeState.questionIndex = totalQ;
+          } else {
+            st.modeState.phase = 'done';
+            st.modeState.questionIndex = totalQ;
+          }
+          st.modeState.ts = nowMs;
+        } else if (action === 'next_stage') {
+          const stages = resolveWorldStages(st.modeState);
+          const stageIdx = Math.max(0, Math.min(stages.length - 1, num(st.modeState && st.modeState.stageIndex)));
+          if (curPhase !== 'between') {
+            return { ok: false, error: 'stage_not_finished', status: 409, write: false };
+          }
+          if (stageIdx + 1 >= stages.length) {
+            st.modeState.phase = 'done';
+          } else {
+            const nextStageIdx = stageIdx + 1;
+            st.modeState.phase = 'playing';
+            st.modeState.stageIndex = nextStageIdx;
+            st.modeState.questionIndex = 0;
+            st.modeState.mode = stages[nextStageIdx].mode;
+            st.modeState.epochMs = nowMs;
+            st.modeState.questionEpochMs = nowMs;
+            st.modeState.seq = num(st.modeState.seq) + 1;
+          }
+          st.modeState.ts = nowMs;
+        } else if (action === 'reset_stage' || action === 'reset_round') {
+          if (curPhase === 'playing' && safeBody.confirmReset !== true) {
+            return { ok: false, error: 'mode_locked', status: 409, write: false };
+          }
+          const stages = resolveWorldStages(st.modeState);
+          const stageIdx = Math.max(0, Math.min(stages.length - 1, num(st.modeState && st.modeState.stageIndex)));
+          st.modeState.phase = 'playing';
+          st.modeState.mode = stages[stageIdx].mode;
+          st.modeState.questionIndex = 0;
+          st.modeState.epochMs = nowMs;
+          st.modeState.questionEpochMs = nowMs;
+          st.modeState.seq = num(st.modeState.seq) + 1;
+          st.modeState.ts = nowMs;
+        } else if (action === 'end_show') {
+          st.modeState.phase = 'done';
+          st.modeState.ts = nowMs;
+        } else if (action === 'return_lobby') {
+          const stages = resolveWorldStages(st.modeState);
+          st.modeState.phase = 'lobby';
+          st.modeState.stageIndex = 0;
+          st.modeState.questionIndex = 0;
+          st.modeState.mode = stages[0].mode;
+          st.modeState.epochMs = 0;
+          st.modeState.questionEpochMs = 0;
+          st.modeState.quizSnapshot = null;
+          st.modeState.seq = num(st.modeState.seq) + 1;
+          st.modeState.ts = nowMs;
         } else if (action === 'kick') {
           if (!targetId || targetId === actor.id) return { ok: false, error: 'bad_target', status: 400, write: false };
           st.kicked[targetId] = nowMs + WORLD_KICK_TTL_MS;
@@ -3306,11 +4475,16 @@ async function handleWorld3D(request, env, path, cors) {
         } else {
           return { ok: false, error: 'bad_action', status: 400, write: false };
         }
+        st.lastActivityAt = nowMs;
+        st.expiresAt = nowMs + ttl;
         return { ok: true, state: st, write: true };
       });
       if (!roomOutcome.ok) return jsonResponse({ ok: false, error: roomOutcome.error }, roomOutcome.status || 400, cors);
       if (action === 'kick' && targetId) {
         await deleteWorldPlayer(env.DB, storageCode, targetId);
+      }
+      if (shouldResetScores) {
+        await resetWorldPlayersScores(env.DB, storageCode, nowIso);
       }
       const roundInfo = computeWorldRound(roomOutcome.state.modeState, nowMs);
       const playerRows = await readWorldPlayers(env.DB, storageCode);
@@ -3375,9 +4549,12 @@ async function handleWorld3D(request, env, path, cors) {
         }
         dirty = true;
       }
-      // Host-only mode switch via /world/sync
+      // Host-only mode switch via /world/sync — REJECTED while stage is actively playing!
       const isHost = actor.id === st.hostId && (actor.authenticated || st.hostClientKey === actor.clientKey);
       if (isHost && safeBody.modeState && typeof safeBody.modeState === 'object' && safeBody.modeState.resetEpoch === true) {
+        if (isRoomMidStagePlaying(st, nowMs)) {
+          return { ok: false, error: 'mode_locked', status: 409, write: false };
+        }
         applyWorldModeSwitch(st, actor, plainObject(safeBody.modeState), nowMs);
         dirty = true;
       }
@@ -3439,7 +4616,7 @@ async function handleWorld3D(request, env, path, cors) {
           pRecord.spectateRoundKey = '';
         }
       } else {
-        const joinedMidRound = !roomOutcome.isNew && roomState.modeState && roomState.modeState.mode !== 'free' &&
+        const joinedMidRound = !roomOutcome.isNew && roundInfo.roomPhase === 'playing' &&
           (roundInfo.phase === 'reveal' || (roundInfo.phase === 'countdown' && roundInfo.roundElapsedSec > 2.5));
         pRecord = {
           id: actor.id,
@@ -3608,6 +4785,7 @@ async function handleWorld3D(request, env, path, cors) {
         score: num(me.score),
         streak: num(me.streak),
         isHost: me.id === roomState.hostId,
+        isTeacher: actor.teacher === true,
         spectating: Boolean(me.spectateRoundKey && me.spectateRoundKey === roundInfo.roundKey),
         reconnected: !!playerOutcome.reconnected,
         lastClaim: playerOutcome.claimResult || null,

@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@5.0.0/build/cjs/vexflow.min.js" defer></script>
   <script src="world-3d-logic.js"></script>
   <style>
     :root {
@@ -161,11 +162,146 @@
     .replay-audio-btn:hover { background: #bae6fd; }
     .prompt-main { display: flex; align-items: center; justify-content: center; gap: 10px; }
     .prompt-staff {
-      flex-shrink: 0; background: rgba(255, 251, 235, 0.9); border-radius: 10px;
-      border: 1.5px solid rgba(253, 230, 138, 0.85); display: none;
-      width: 104px; height: 56px;
+      flex-shrink: 0; background: #ffffff; border-radius: 12px;
+      border: 1.5px solid rgba(148, 163, 184, 0.45); display: none;
+      align-items: center; justify-content: center; overflow: hidden;
+      width: 132px; height: 74px; padding: 2px 4px;
     }
-    .prompt-staff.show { display: block; }
+    .prompt-staff.show { display: flex; }
+    .prompt-staff svg { display: block; width: 100%; height: 100%; }
+
+    /* Stage lock & leaderboard visibility toggles */
+    body.stage-playing #quickLayoutDock { display: none !important; }
+    body.hide-leaderboard #boardMini { display: none !important; }
+
+    /* Classroom Lobby Wait Banner (inside 3D arena before host starts) */
+    .classroom-phase-bar {
+      position: absolute; top: max(62px, calc(env(safe-area-inset-top) + 56px)); left: 50%; transform: translateX(-50%);
+      z-index: 14; width: min(560px, calc(100vw - 28px));
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 2px solid rgba(255, 255, 255, 0.96);
+      border-radius: 22px; padding: 12px 16px;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), inset 0 1px 0 #ffffff;
+      display: none; flex-direction: column; gap: 8px;
+      pointer-events: auto;
+    }
+    .classroom-phase-bar.show { display: flex; }
+    .cpb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .cpb-title { font-size: 0.96rem; font-weight: 900; color: var(--ink-900); }
+    .cpb-pill {
+      padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800;
+      background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;
+    }
+    .cpb-pill.locked { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+    .cpb-pill.draft { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+    .cpb-pill.ready { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .cpb-sub { font-size: 0.78rem; color: var(--ink-700); font-weight: 700; line-height: 1.45; }
+    .cpb-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .cpb-btn {
+      border: 1.5px solid #cbd5e1; background: #ffffff; color: var(--ink-900);
+      border-radius: 12px; padding: 7px 12px; font: inherit; font-size: 0.78rem; font-weight: 800;
+      cursor: pointer; transition: transform 0.1s ease, background 0.12s ease;
+    }
+    .cpb-btn:hover { background: #f1f5f9; }
+    .cpb-btn:active { transform: scale(0.97); }
+    .cpb-btn.primary {
+      background: linear-gradient(135deg, #ec4899 0%, #f59e0b 100%);
+      color: #ffffff; border-color: transparent;
+      box-shadow: 0 6px 16px rgba(236, 72, 153, 0.28);
+    }
+    .cpb-btn.primary:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
+    .cpb-btn.sky { background: #0284c7; color: #ffffff; border-color: transparent; }
+    .cpb-btn.danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+    /* Compact Host Control Bar during active playing phase */
+    .host-playing-bar {
+      position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      z-index: 15; display: none; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+      background: rgba(15, 23, 42, 0.86); color: #ffffff;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.22); border-radius: 999px;
+      padding: 6px 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.34);
+      pointer-events: auto;
+    }
+    .host-playing-bar.show { display: flex; }
+    .host-playing-meta { font-size: 0.74rem; font-weight: 800; color: #f8fafc; padding: 0 4px; }
+    .host-playing-bar .cpb-btn { padding: 5px 11px; font-size: 0.74rem; border-radius: 999px; }
+
+    /* Classroom Stage Builder & Rules inside Modals */
+    .stage-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+    .stage-row {
+      display: flex; align-items: center; gap: 6px; padding: 6px 9px;
+      border-radius: 12px; background: #f8fafc; border: 1.5px solid #e2e8f0;
+      font-size: 0.78rem; font-weight: 800;
+    }
+    .stage-row select, .stage-row input[type="number"] {
+      border: 1.5px solid #cbd5e1; border-radius: 9px; padding: 4px 7px;
+      font: inherit; font-size: 0.76rem; font-weight: 700; background: #fff; color: var(--ink-900);
+    }
+    .stage-row .stage-idx {
+      min-width: 44px; font-size: 0.72rem; color: #0369a1; background: #e0f2fe;
+      padding: 2px 7px; border-radius: 999px; text-align: center;
+    }
+    .rules-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px;
+    }
+    .rule-card {
+      background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px;
+      padding: 7px 10px; display: flex; flex-direction: column; gap: 4px;
+      font-size: 0.76rem; font-weight: 800; color: var(--ink-900);
+    }
+    .rule-card select {
+      border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 4px 6px;
+      font: inherit; font-size: 0.75rem; font-weight: 700; background: #fff; color: var(--ink-900);
+    }
+    .rule-toggle {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      cursor: pointer; user-select: none;
+    }
+    .rule-toggle input { width: 17px; height: 17px; accent-color: #ec4899; cursor: pointer; }
+    .lock-notice {
+      background: #fef3c7; border: 1.5px solid #fde68a; color: #92400e;
+      border-radius: 12px; padding: 8px 11px; font-size: 0.78rem; font-weight: 800; margin-bottom: 10px;
+      display: none;
+    }
+    .lock-notice.show { display: block; }
+    .quiz-summary-box {
+      background: #f0f9ff; border: 1.5px solid #bae6fd; border-radius: 14px;
+      padding: 9px 11px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .quiz-editor-modal { max-width: 680px !important; max-height: 90vh; overflow-y: auto; }
+    .quiz-item-card {
+      background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 13px;
+      padding: 9px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .quiz-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .quiz-item-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .quiz-item-inputs input, .quiz-item-inputs select, .quiz-field {
+      width: 100%; border: 1.5px solid #cbd5e1; border-radius: 9px; padding: 6px 8px;
+      font: inherit; font-size: 0.78rem; font-weight: 700; background: #fff; color: var(--ink-900);
+      user-select: text; -webkit-user-select: text;
+    }
+    textarea.quiz-field { min-height: 96px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; }
+    .quiz-vex-preview {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
+      width: 150px; height: 74px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .quiz-vex-preview svg { width: 100%; height: 100%; display: block; }
+    .token-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 9px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+      font-size: 0.75rem; font-weight: 700; margin-top: 5px;
+    }
+    .podium-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+    .podium-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 12px; border-radius: 12px; background: #f8fafc; border: 1.5px solid #e2e8f0;
+      font-size: 0.84rem; font-weight: 800;
+    }
+    .podium-item.rank-1 { background: #fef9c3; border-color: #fde047; color: #713f12; }
+    .podium-item.rank-2 { background: #f1f5f9; border-color: #cbd5e1; }
+    .podium-item.rank-3 { background: #ffedd5; border-color: #fdba74; color: #7c2d12; }
     .prompt-title { font-size: 0.96rem; font-weight: 900; color: var(--ink-900); line-height: 1.22; text-shadow: 0 1px 6px rgba(255, 255, 255, 0.92); }
     .prompt-sub { font-size: 0.69rem; color: var(--ink-700); font-weight: 700; margin-top: 1px; text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85); }
 
@@ -759,14 +895,14 @@
     <section class="prompt-wrap is-hidden" id="partyPrompt" aria-live="polite">
       <div class="prompt-card">
         <div class="prompt-head">
-          <span class="prompt-badge" id="partyBadge">綜藝皇冠秀 · 綜合音樂挑戰</span>
+          <span class="prompt-badge" id="partyBadge">蜂巢地磚 · 綜合音樂挑戰</span>
           <span class="timer-badge" id="partyTimer">⏱ 9.0s</span>
           <button type="button" class="replay-audio-btn" id="btnReplayAudio" style="display:none;">🔊 重播題目音訊</button>
         </div>
         <div class="prompt-main">
-          <canvas id="staffCanvas" class="prompt-staff" width="124" height="68"></canvas>
+          <div id="staffCanvas" class="prompt-staff" aria-label="VexFlow 專業五線譜題目"></div>
           <div>
-            <div class="prompt-title" id="partyTitle">準備開始 50 人音樂皇冠秀！</div>
+            <div class="prompt-title" id="partyTitle">等候老師開始關卡⋯</div>
             <div class="prompt-sub" id="partySub">快跑或飛撲去搶答！</div>
           </div>
         </div>
@@ -779,9 +915,48 @@
       </div>
     </section>
 
+    <!-- Classroom Lobby Waiting Banner (shown in 3D arena while phase === 'lobby') -->
+    <section class="classroom-phase-bar" id="lobbyWaitBanner" aria-live="polite">
+      <div class="cpb-head">
+        <span class="cpb-title" id="lobbyWaitTitle">⏳ 派對大廳等候中 — 等候老師開始</span>
+        <span class="cpb-pill" id="lobbyWaitStagePill">第 1 關：🟦 蜂巢地磚</span>
+      </div>
+      <div class="cpb-sub" id="lobbyWaitSub">同學可在場內試跳、換裝與查看同學名單，開賽前不會計時或計分。</div>
+      <div class="cpb-actions" id="lobbyWaitHostActions" style="display:none;">
+        <button type="button" class="cpb-btn primary" id="btnLobbyStartShow">▶ 確認設定並開始第 1 關</button>
+        <button type="button" class="cpb-btn sky" id="btnLobbyOpenQuizBank">📚 題庫與 AI 草稿</button>
+        <button type="button" class="cpb-btn" id="btnLobbyOpenSetup">⚙ 開場規則與行程</button>
+        <button type="button" class="cpb-btn" id="btnLobbyShareQr">📱 投影房號／QR</button>
+      </div>
+      <div class="cpb-actions" id="lobbyWaitStudentActions">
+        <button type="button" class="cpb-btn" id="btnLobbyStudentWardrobe">👕 趁開賽前去換裝</button>
+      </div>
+    </section>
+
+    <!-- Host Compact Playing Control Bar (locked stage indicator + manual Next / End) -->
+    <div class="host-playing-bar" id="hostPlayingBar">
+      <span class="host-playing-meta" id="hostPlayingMeta">🔒 第 1/1 關 · 第 1/5 題 · 🟦 蜂巢地磚</span>
+      <button type="button" class="cpb-btn primary" id="btnHostNextQ" style="display:none;">⏭ 下一題</button>
+      <button type="button" class="cpb-btn danger" id="btnHostEndShow">🏁 結束本場</button>
+    </div>
+
+    <!-- Between-Stage Intermission Banner -->
+    <section class="classroom-phase-bar" id="stageBetweenBanner" aria-live="polite">
+      <div class="cpb-head">
+        <span class="cpb-title" id="betweenTitle">🎉 第 1 關完成！中場休息</span>
+        <span class="cpb-pill locked" id="betweenNextPill">下一關：🎹 巨型琴鍵</span>
+      </div>
+      <div class="cpb-sub" id="betweenSub">等候老師開啟下一關（關卡之間才可切換地形）。</div>
+      <div class="cpb-actions" id="betweenHostActions" style="display:none;">
+        <button type="button" class="cpb-btn primary" id="btnHostNextStage">▶ 開始下一關</button>
+        <button type="button" class="cpb-btn" id="btnBetweenEditSetup">⚙ 調整行程／重置</button>
+        <button type="button" class="cpb-btn danger" id="btnBetweenEndShow">🏁 結束並頒獎</button>
+      </div>
+    </section>
+
     <!-- 5-Round Show Podium Celebration Toast -->
     <div class="podium-toast" id="podiumToast">
-      <h3 id="podiumTitle">👑 本輪五關皇冠秀總決賽揭曉！</h3>
+      <h3 id="podiumTitle">👑 本場音樂派對頒獎揭曉！</h3>
       <p id="podiumNames">🥇 冠軍 — · 🥈 亞軍 — · 🥉 季軍 —</p>
     </div>
 
@@ -794,19 +969,19 @@
     <!-- Center Feedback Banner -->
     <div class="fx-banner" id="fxBanner"></div>
 
-    <!-- Bottom Controls: Joystick + 1-Tap Layout Switcher Dock + Radial Arcade Button Pad -->
+    <!-- Bottom Controls: Joystick + 1-Tap Layout Switcher Dock (hidden during playing) + Radial Arcade Button Pad -->
     <div class="touch-controls">
       <div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
 
       <div class="center-dock-wrap">
-        <div class="layout-dock" id="quickLayoutDock" role="toolbar" aria-label="快速切換地形關卡">
-          <button type="button" class="layout-chip active" data-qmode="mix">🎡 五關秀</button>
-          <button type="button" class="layout-chip" data-qmode="tiles">🟦 蜂巢磚</button>
+        <div class="layout-dock" id="quickLayoutDock" role="toolbar" aria-label="大廳預覽地形關卡">
+          <button type="button" class="layout-chip active" data-qmode="tiles">🟦 蜂巢磚</button>
           <button type="button" class="layout-chip" data-qmode="piano">🎹 巨型琴鍵</button>
           <button type="button" class="layout-chip" data-qmode="gates">🚪 擺錘音門</button>
           <button type="button" class="layout-chip" data-qmode="turntable">💿 黑膠轉盤</button>
           <button type="button" class="layout-chip" data-qmode="freeze">🥁 四島鼓陣</button>
           <button type="button" class="layout-chip" data-qmode="crown">👑 金字塔山</button>
+          <button type="button" class="layout-chip" data-qmode="mix">🎡 五關預設</button>
           <button type="button" class="layout-chip" data-qmode="free">🎪 樂園</button>
         </div>
         <div class="ctrl-hint">WASD 跑動 · Space 跳躍 · Shift 飛撲撞飛 · F 拍飛推人 · R 3D舞步 · 拖曳旋轉視角</div>
@@ -846,7 +1021,7 @@
         <nav class="fg-nav-tabs" id="fgLobbyTabs" role="tablist" aria-label="派對大廳分頁">
           <button type="button" class="fg-tab active" data-fgtab="lobby" role="tab" aria-selected="true">🎪 派對大廳</button>
           <button type="button" class="fg-tab" data-fgtab="wardrobe" role="tab" aria-selected="false">👕 換裝衣櫃</button>
-          <button type="button" class="fg-tab" data-fgtab="show" role="tab" aria-selected="false">🗺️ 關卡節目</button>
+          <button type="button" class="fg-tab" data-fgtab="show" role="tab" aria-selected="false">🗺️ 關卡行程</button>
         </nav>
         <div class="fg-id-group">
           <a href="index.html" class="icon-btn" title="返回音樂大廳">← 主頁</a>
@@ -857,7 +1032,7 @@
         <div class="fg-hero-col">
           <div class="fg-brand-tag">
             <h1>🎪 糖豆人音樂派對 3D</h1>
-            <p>50 人即時同場 · 五大立體音樂地形 · 越玩越快自動升級！</p>
+            <p>課堂大廳開場 · 自訂題庫與鎖定關卡地形 · 50 人即時同場！</p>
           </div>
           <button type="button" class="fg-spin-hint" id="btnSpinHop">
             <span>👆 左右拖曳 360° 旋轉人物 · 點一下試跳揮手</span>
@@ -871,7 +1046,7 @@
               <span>🚪 派對房間（開房／輸入房號）</span>
               <button type="button" class="fg-link-btn" id="btnNewRoom">🎲 開新房</button>
             </div>
-            <p class="fg-pane-sub">老師開房後分享連結或 QR Code，全班 iPad 一鍵跳進同一房間（課室房已受帳號保護）。</p>
+            <p class="fg-pane-sub">老師開房後投影房號或 QR，學生進場先在大廳等候，老師確認題庫與規則後才開始。</p>
             <div class="room-row">
               <input type="text" id="roomCodeInput" class="room-input" value="" placeholder="6碼房號" maxlength="12" aria-label="房間代碼" />
               <button type="button" class="share-btn" id="btnShareLobby">🔗 複製連結</button>
@@ -879,10 +1054,10 @@
             </div>
             <div class="fg-qr-box" id="lobbyQrWrap">
               <img id="lobbyQrImg" alt="掃碼加入 3D 派對房間" />
-              <small>用 iPad 相機掃碼，免打房號直接入場</small>
+              <small>用 iPad 相機掃碼，免打房號直接進大廳</small>
             </div>
 
-            <div class="picker-label"><span>👥 同場人數規模（真人加入自動替補至 50 人）</span></div>
+            <div class="picker-label"><span>👥 同場人數規模</span></div>
             <div class="seg-grid-4" id="crowdPicker">
               <button type="button" class="seg-btn active" data-crowd="50">🏟️ 50人</button>
               <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
@@ -891,15 +1066,15 @@
             </div>
 
             <div class="fg-show-summary">
-              <span id="lobbyModeSummary">🎡 綜藝五關皇冠秀（自動加速）</span>
-              <button type="button" class="fg-link-btn" id="btnGoShowTab">切換關卡 →</button>
+              <span id="lobbyModeSummary">🟦 蜂巢地磚生存戰（大廳等候開賽）</span>
+              <button type="button" class="fg-link-btn" id="btnGoShowTab">選擇地形 →</button>
             </div>
           </div>
 
           <!-- Tab 2: Live 360° Character Wardrobe -->
           <div class="fg-panel-pane" data-fgpane="wardrobe">
             <div class="fg-pane-title"><span>👕 糖豆造型衣櫃（即時 3D 試穿）</span></div>
-            <p class="fg-pane-sub">配色、花紋、頭飾與表情會自動儲存，並即時同步給同房 50 位同學！</p>
+            <p class="fg-pane-sub">配色、花紋、頭飾與表情會自動儲存，開賽前隨時換裝並同步給同學！</p>
 
             <div class="picker-label"><span>1. 糖豆主色</span></div>
             <div class="fg-swatch-grid" id="skinPicker">
@@ -950,36 +1125,36 @@
 
           <!-- Tab 3: Show & Arena Selector -->
           <div class="fg-panel-pane" data-fgpane="show">
-            <div class="fg-pane-title"><span>🗺️ 選擇派對節目與立體地形</span></div>
-            <p class="fg-pane-sub">無需手動選難度：每回合自動越跑越快、題目自動升級，進場後底部亦可一鍵切換！</p>
+            <div class="fg-pane-title"><span>🗺️ 選擇開場關卡地形</span></div>
+            <p class="fg-pane-sub">每關鎖定一種地形，進場後可在大廳掛載自訂題庫、排多關行程與設定每題時限。</p>
             <div class="mode-grid" id="lobbyModePicker">
-              <button type="button" class="mode-card-btn span-full active" data-mode="mix">
-                <strong>🎡 綜藝五關皇冠秀（推薦！5 關連續飛越 5 種地形）</strong>
-                <span>蜂巢磚 → 13鍵鋼琴 → 擺錘音門 → 黑膠轉盤 → 決賽金字塔皇冠山！</span>
+              <button type="button" class="mode-card-btn active" data-mode="tiles">
+                <strong>🟦 蜂巢地磚生存戰</strong>
+                <span>最多 9 格高空懸浮答案牌地磚，踩踏發聲！</span>
               </button>
               <button type="button" class="mode-card-btn" data-mode="piano">
                 <strong>🎹 巨型琴鍵階梯賽</strong>
-                <span>白鍵一階＋升降黑鍵高階，錯鍵沉入雲海！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="turntable">
-                <strong>💿 黑膠轉盤離心戰</strong>
-                <span>地面旋轉帶動位移，逆風搶佔正確扇區！</span>
+                <span>13 鍵雙層高低差巨型鋼琴，錯鍵沉入雲海！</span>
               </button>
               <button type="button" class="mode-card-btn" data-mode="gates">
                 <strong>🚪 峽谷擺錘音門衝關</strong>
-                <span>閃避搖擺節拍大槌＋加速帶撞破拱門！</span>
+                <span>4 道音樂拱門＋擺錘大槌與加速帶！</span>
               </button>
-              <button type="button" class="mode-card-btn" data-mode="crown">
-                <strong>👑 金字塔皇冠山丘</strong>
-                <span>跳上三層黃金金字塔加冕＋收集音球！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="tiles">
-                <strong>🟦 蜂巢地磚生存戰</strong>
-                <span>3×3 高空懸浮答案牌地磚，踩踏發聲！</span>
+              <button type="button" class="mode-card-btn" data-mode="turntable">
+                <strong>💿 黑膠轉盤離心戰</strong>
+                <span>旋轉黑膠四扇區搶答，逆風保位！</span>
               </button>
               <button type="button" class="mode-card-btn" data-mode="freeze">
                 <strong>🥁 四島彩虹橋搶位戰</strong>
-                <span>跨越十字彩虹橋與旋轉棒，登上浮空鼓島！</span>
+                <span>4 座浮空音樂鼓島＋十字彩虹橋！</span>
+              </button>
+              <button type="button" class="mode-card-btn" data-mode="crown">
+                <strong>👑 金字塔皇冠山丘</strong>
+                <span>三層黃金金字塔登頂＋收集目標音符球！</span>
+              </button>
+              <button type="button" class="mode-card-btn span-full" data-mode="mix">
+                <strong>🎡 綜藝五關預設行程（五關依序切換，每關鎖定單一地形）</strong>
+                <span>第 1 關蜂巢磚 → 第 2 關巨型琴鍵 → 第 3 關音門 → 第 4 關轉盤 → 第 5 關金字塔</span>
               </button>
             </div>
           </div>
@@ -988,62 +1163,109 @@
 
       <div class="fg-bottom-bar">
         <div></div>
-        <button type="button" class="fg-play-btn" id="btnEnterWorld"><span>▶ 開始派對！跳進 3D 舞台</span></button>
+        <button type="button" class="fg-play-btn" id="btnEnterWorld"><span>🚪 進入派對大廳（等候開始）</span></button>
       </div>
     </div>
 
-    <!-- In-Game Mode, Topic, Level & Crowd Switcher Modal -->
+    <!-- Classroom Show Setup Modal (Kahoot-style lobby config: Quiz + Locked Stages + Rules) -->
     <div class="overlay hidden" id="modeModal">
-      <div class="modal">
-        <h2>🎮 關卡地形、音樂主題與人數設定</h2>
-        <p class="lead">套用後立即同步給同房間所有連線玩家（最多 50 人同房）！</p>
+      <div class="modal quiz-editor-modal">
+        <h2>🎮 課堂開場設定（題庫 · 鎖定行程 · 計時規則）</h2>
+        <p class="lead">開始後每關地形鎖定，題目與計分以房間快照為準；未開賽前學生留在大廳等候。</p>
 
-        <div class="picker-label"><span>1. 選擇 3D 派對關卡地形</span></div>
-        <div class="mode-grid" id="modalModeGrid">
-          <button type="button" class="mode-card-btn span-full active" data-mode="mix">
-            <strong>🎡 綜藝五關皇冠秀（自動輪播五大立體地形＋決賽雙倍分）</strong>
-            <span>蜂巢地磚 → 巨型琴鍵 → 擺錘音門 → 黑膠轉盤 → 金字塔皇冠山！</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="piano">
-            <strong>🎹 巨型琴鍵階梯賽</strong>
-            <span>13 鍵雙層高低差巨型鋼琴舞台，錯鍵下沉</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="turntable">
-            <strong>💿 黑膠轉盤離心戰</strong>
-            <span>旋轉黑膠唱片帶動玩家位移＋四扇區搶答</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="gates">
-            <strong>🚪 峽谷擺錘音門衝關</strong>
-            <span>搖擺大槌＋加速帶＋定音鼓＋4 道巨型拱門</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="crown">
-            <strong>👑 金字塔皇冠山丘</strong>
-            <span>三層黃金階梯山丘登頂＋14 顆雙環音符球</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="tiles">
-            <strong>🟦 蜂巢地磚生存戰</strong>
-            <span>3×3 巨型懸浮答案牌地磚，可容納 50 人</span>
-          </button>
-          <button type="button" class="mode-card-btn" data-mode="freeze">
-            <strong>🥁 四島彩虹橋搶位戰</strong>
-            <span>十字彩虹橋連接四座浮空鼓島＋旋轉障礙棒</span>
-          </button>
-          <button type="button" class="mode-card-btn span-full" data-mode="free">
-            <strong>🎪 自由派對樂園（無倒數自由探索）</strong>
-            <span>十鍵彩虹鋼琴橋、六大彈跳鼓、3D 舞步與三大傳送門</span>
-          </button>
+        <div class="lock-notice" id="modeLockNotice">🔒 目前關卡進行中，地形與行程已鎖定。請等本關結束或先按「結束本場」才可修改。</div>
+
+        <div class="picker-label"><span>1. 課堂題庫（老師手寫或 AI 草稿）</span></div>
+        <div class="quiz-summary-box">
+          <div class="cpb-head">
+            <strong id="modalQuizTitle">未選自訂題庫（將使用內建後備題庫）</strong>
+            <span class="cpb-pill" id="modalQuizStatus">後備題庫</span>
+          </div>
+          <div class="cpb-actions">
+            <button type="button" class="cpb-btn sky" id="btnModalOpenQuizBank">📚 選擇／編輯題庫與 AI 草稿</button>
+            <button type="button" class="cpb-btn" id="btnModalClearQuiz" style="display:none;">改用內建後備題庫</button>
+          </div>
         </div>
 
-        <div class="picker-label"><span>2. 選擇音樂教育主題</span></div>
-        <div class="seg-grid-3" id="modalTopicGrid">
-          <button type="button" class="seg-btn active" data-topic="mixed">🎵 綜合音樂</button>
-          <button type="button" class="seg-btn" data-topic="notes">🎼 視譜認音</button>
-          <button type="button" class="seg-btn" data-topic="rhythm">🥁 節奏拍號</button>
-          <button type="button" class="seg-btn" data-topic="ear">🎹 音程聽力</button>
-          <button type="button" class="seg-btn" data-topic="terms">🎭 術語表情</button>
+        <div id="modalFallbackTopicWrap">
+          <div class="picker-label"><span>後備內建主題（僅無自訂題庫時生效）</span></div>
+          <div class="seg-grid-3" id="modalTopicGrid">
+            <button type="button" class="seg-btn active" data-topic="mixed">🎵 綜合音樂</button>
+            <button type="button" class="seg-btn" data-topic="notes">🎼 視譜認音</button>
+            <button type="button" class="seg-btn" data-topic="rhythm">🥁 節奏拍號</button>
+            <button type="button" class="seg-btn" data-topic="ear">🎹 音程聽力</button>
+            <button type="button" class="seg-btn" data-topic="terms">🎭 術語表情</button>
+          </div>
         </div>
 
-        <div class="picker-label"><span>3. 場內人數規模（⚡ 無需選難度：每回合自動越跑越快、題目自動越難！）</span></div>
+        <div class="picker-label">
+          <span>2. 關卡行程（每關鎖定一個地形，只在關與關之間切換）</span>
+        </div>
+        <div class="stage-list" id="modalStageList"></div>
+        <div class="cpb-actions" style="margin-bottom:10px;">
+          <button type="button" class="cpb-btn" id="btnAddStage">➕ 新增一關</button>
+          <button type="button" class="cpb-btn" id="btnPresetMixStages">🎡 套用綜藝五關預設</button>
+          <button type="button" class="cpb-btn" id="btnSwitchFreeMode">🎪 改為自由派對樂園</button>
+        </div>
+
+        <div class="mode-grid" id="modalModeGrid" style="display:none;">
+          <button type="button" class="mode-card-btn active" data-mode="tiles"><strong>🟦 蜂巢地磚</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="piano"><strong>🎹 巨型琴鍵</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="gates"><strong>🚪 擺錘音門</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="turntable"><strong>💿 黑膠轉盤</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="freeze"><strong>🥁 四島鼓陣</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="crown"><strong>👑 金字塔山</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="mix"><strong>🎡 綜藝五關</strong></button>
+          <button type="button" class="mode-card-btn" data-mode="free"><strong>🎪 自由樂園</strong></button>
+        </div>
+
+        <div class="picker-label"><span>3. 開場規則與計時設定</span></div>
+        <div class="rules-grid">
+          <label class="rule-card">
+            <span>⏱ 每題時限（主持鎖定）</span>
+            <select id="ruleRoundSec">
+              <option value="0">依關卡預設</option>
+              <option value="8">8 秒</option>
+              <option value="10">10 秒</option>
+              <option value="12">12 秒</option>
+              <option value="15">15 秒</option>
+              <option value="20">20 秒</option>
+              <option value="30">30 秒</option>
+            </select>
+          </label>
+          <label class="rule-card">
+            <span>✨ 答案揭示時間</span>
+            <select id="ruleRevealSec">
+              <option value="0">依關卡預設</option>
+              <option value="2">2 秒</option>
+              <option value="3">3 秒</option>
+              <option value="4">4 秒</option>
+              <option value="5">5 秒</option>
+            </select>
+          </label>
+          <label class="rule-card rule-toggle">
+            <span>⚡ 越玩越快（可選，預設關）</span>
+            <input type="checkbox" id="ruleEscalate" />
+          </label>
+          <label class="rule-card rule-toggle">
+            <span>🔀 題目順序隨機（同 seed）</span>
+            <input type="checkbox" id="ruleShuffleQ" />
+          </label>
+          <label class="rule-card rule-toggle">
+            <span>🎲 選項順序隨機（同 seed）</span>
+            <input type="checkbox" id="ruleShuffleOpt" checked />
+          </label>
+          <label class="rule-card rule-toggle">
+            <span>🏆 顯示即時排行榜</span>
+            <input type="checkbox" id="ruleShowBoard" checked />
+          </label>
+          <label class="rule-card rule-toggle" style="grid-column: span 2;">
+            <span>⏭ 自動進入下一題（關閉則由主持按「下一題」手動推進）</span>
+            <input type="checkbox" id="ruleAutoAdvance" checked />
+          </label>
+        </div>
+
+        <div class="picker-label"><span>4. 場內人數規模</span></div>
         <div class="seg-grid-4" id="modalCrowdGrid">
           <button type="button" class="seg-btn active" data-crowd="50">🏟️ 50人滿場</button>
           <button type="button" class="seg-btn" data-crowd="30">🎪 30人全班</button>
@@ -1051,8 +1273,82 @@
           <button type="button" class="seg-btn" data-crowd="0">👤 僅真人</button>
         </div>
 
-        <button type="button" class="primary-btn" id="btnApplyMode">✅ 套用並同步給全房玩家</button>
-        <button type="button" class="secondary-btn" id="btnCloseModeModal">取消返回遊戲</button>
+        <div class="cpb-actions" style="justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="secondary-btn" id="btnCloseModeModal" style="margin:0;">關閉</button>
+          <button type="button" class="cpb-btn sky" id="btnApplyMode">💾 儲存大廳設定</button>
+          <button type="button" class="primary-btn" id="btnModalStartShow" style="margin:0;">▶ 確認設定並開始第 1 關</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Teacher Quiz Bank, Editor (with VexFlow notation preview) & AI Draft Token Modal -->
+    <div class="overlay hidden" id="quizBankModal">
+      <div class="modal quiz-editor-modal">
+        <h2>📚 糖豆人課堂題庫與 AI 草稿接口</h2>
+        <p class="lead">只限登入老師存取本校個人題庫。AI 草稿推送後必須審閱並設為「已確認（Ready）」方可開賽。</p>
+
+        <div class="cpb-actions" style="margin-bottom:8px;">
+          <button type="button" class="cpb-btn sky" id="btnRefreshQuizzes">🔄 重新整理題庫</button>
+          <button type="button" class="cpb-btn" id="btnNewQuizDraft">➕ 新建空白題庫</button>
+          <button type="button" class="cpb-btn" id="btnToggleAiImport">🤖 匯入 AI 草稿 JSON</button>
+          <button type="button" class="cpb-btn" id="btnToggleTokenPanel">🔑 AI 推稿權杖</button>
+        </div>
+
+        <div id="quizListWrap" style="margin-bottom:10px;"></div>
+
+        <!-- AI JSON Import Drawer -->
+        <div id="aiImportBox" class="quiz-summary-box" style="display:none;">
+          <strong>🤖 貼上外部 AI 產出的題庫 JSON 草稿（只含題目，不含遊戲代碼）</strong>
+          <textarea id="aiImportJson" class="quiz-field" placeholder='{"title":"初一視譜認音","brief":"高音譜號 C4-G4","status":"draft","stages":[{"mode":"tiles","questionIds":["q1"]}],"items":[{"id":"q1","title":"請跳上高音譜號中央 C","options":["C4","D4","E4","F4"],"ans":"C4","clef":"treble","staffStep":-2,"audio":[261.63]}]}'></textarea>
+          <div class="cpb-actions">
+            <button type="button" class="cpb-btn sky" id="btnParseAiJson">📥 載入至編輯器預覽與審核</button>
+          </div>
+        </div>
+
+        <!-- Scoped AI Token Management Drawer -->
+        <div id="aiTokenBox" class="quiz-summary-box" style="display:none;">
+          <strong>🔑 外部 AI 專用範圍權杖（僅限寫入本人 /world/quizzes 草稿，不可讀學生資料、不可開賽）</strong>
+          <div class="cpb-actions">
+            <input type="text" id="newTokenLabel" class="quiz-field" style="flex:1; min-width:140px;" placeholder="權杖備註（如：課堂助手）" maxlength="40" />
+            <button type="button" class="cpb-btn sky" id="btnMintQuizToken">➕ 產生新權杖</button>
+          </div>
+          <div id="mintedTokenBanner" class="cpb-sub" style="display:none; background:#fff; padding:7px 9px; border-radius:10px; border:1px solid #cbd5e1; word-break:break-all; user-select:text; -webkit-user-select:text;"></div>
+          <div id="quizTokenList"></div>
+        </div>
+
+        <!-- Quiz Editor Form -->
+        <div id="quizEditorWrap" style="display:none; border-top:1.5px solid #e2e8f0; padding-top:10px; margin-top:6px;">
+          <div class="cpb-head" style="margin-bottom:6px;">
+            <strong id="quizEditorHeading">✏️ 編輯題庫</strong>
+            <span class="cpb-pill draft" id="quizEditorStatusPill">草稿（未確認）</span>
+          </div>
+          <div class="quiz-item-inputs" style="margin-bottom:6px;">
+            <input type="text" id="editQuizTitle" placeholder="題庫標題（例如：初一 視譜認音 10 題）" maxlength="80" />
+            <input type="text" id="editQuizBrief" placeholder="課堂一句描述（選填）" maxlength="240" />
+          </div>
+          <div id="editQuizItemsWrap"></div>
+          <div class="cpb-actions" style="margin-top:8px;">
+            <button type="button" class="cpb-btn" id="btnAddQuizItem">➕ 新增一題</button>
+            <button type="button" class="cpb-btn" id="btnSaveQuizDraft">💾 儲存為草稿</button>
+            <button type="button" class="cpb-btn primary" id="btnSaveQuizReady">✅ 審核確認（設為 Ready 並套用到房間）</button>
+          </div>
+        </div>
+
+        <div class="cpb-sub" id="quizBankMsg" style="margin-top:6px;"></div>
+        <button type="button" class="secondary-btn" id="btnCloseQuizBank" style="margin-top:10px;">完成並返回</button>
+      </div>
+    </div>
+
+    <!-- Show Done / In-Room Podium Modal -->
+    <div class="overlay hidden" id="showDoneModal">
+      <div class="modal">
+        <h2>🏆 本場糖豆人音樂派對結算與頒獎台</h2>
+        <p class="lead" id="showDoneSub">成績僅保留於本房間內，不寫入外部試算表或能力圖。</p>
+        <div class="podium-list" id="showDonePodium"></div>
+        <div class="cpb-actions" style="justify-content:flex-end;">
+          <button type="button" class="cpb-btn primary" id="btnDoneReturnLobby" style="display:none;">🔄 返回大廳準備下一場</button>
+          <button type="button" class="secondary-btn" id="btnCloseShowDone" style="margin:0;">留在舞台慶祝</button>
+        </div>
       </div>
     </div>
 
@@ -1330,59 +1626,75 @@
       });
     }
 
+    function getVexFlowApi() {
+      if (typeof VexFlow !== 'undefined' && VexFlow.Renderer) return VexFlow;
+      if (typeof Vex !== 'undefined' && Vex.Flow && Vex.Flow.Renderer) return Vex.Flow;
+      return null;
+    }
+
+    function renderVexFlowStaff(host, q, width, height) {
+      if (!host) return false;
+      host.innerHTML = '';
+      if (!q || typeof q.staffStep !== 'number') return false;
+      const VF = getVexFlowApi();
+      if (!VF) {
+        host.textContent = '譜面載入中';
+        return true;
+      }
+      try {
+        const w = width || 176;
+        const h = height || 108;
+        const vk = Logic.staffStepToVexKey(q.clef || 'treble', q.staffStep, q.acc || '');
+        const renderer = new VF.Renderer(host, VF.Renderer.Backends.SVG);
+        renderer.resize(w, h);
+        const context = renderer.getContext();
+        const stave = new VF.Stave(6, 12, w - 14);
+        stave.addClef(vk.clef);
+        if (q.keySig && q.keySig !== 'C') {
+          try { stave.addKeySignature(q.keySig); } catch (e) {}
+        }
+        stave.setContext(context).draw();
+
+        const dur = q.duration || 'q';
+        const note = new VF.StaveNote({
+          clef: vk.clef,
+          keys: [vk.baseKey],
+          duration: dur,
+          autoStem: true
+        });
+        if (vk.acc) {
+          note.addModifier(new VF.Accidental(vk.acc), 0);
+        }
+        const beats = dur === 'w' ? 4 : (dur === 'h' ? 2 : (dur === '8' ? 1 : 1));
+        const beatVal = dur === '8' ? 8 : 4;
+        const voice = new VF.Voice({ numBeats: beats, beatValue: beatVal });
+        if (typeof voice.setMode === 'function') voice.setMode(2);
+        voice.addTickables([note]);
+        new VF.Formatter().joinVoices([voice]).format([voice], Math.max(42, w - stave.getNoteStartX() - 18));
+        voice.draw(context, stave);
+
+        const svg = host.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        }
+        return true;
+      } catch (err) {
+        console.warn('[world-3d] VexFlow render error', err);
+        return false;
+      }
+    }
+
     function drawMiniStaff(q) {
       const sc = document.getElementById('staffCanvas');
       if (!sc) return;
       if (!q || typeof q.staffStep !== 'number') {
         sc.classList.remove('show');
+        sc.innerHTML = '';
         return;
       }
       sc.classList.add('show');
-      const ctx = sc.getContext('2d');
-      ctx.clearRect(0, 0, sc.width, sc.height);
-      const baseY = 50;
-      const stepPx = 4.3;
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 5; i++) {
-        const y = baseY - i * (stepPx * 2);
-        ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(114, y); ctx.stroke();
-      }
-      ctx.fillStyle = '#0f172a';
-      if (q.clef === 'bass') {
-        ctx.font = 'bold 26px serif';
-        ctx.fillText('𝄢', 12, 39);
-      } else {
-        ctx.font = 'bold 30px serif';
-        ctx.fillText('𝄞', 12, 47);
-      }
-      const nx = 76;
-      const ny = baseY - q.staffStep * stepPx;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.6;
-      for (let s = -2; s >= q.staffStep; s -= 2) {
-        const ly = baseY - s * stepPx;
-        ctx.beginPath(); ctx.moveTo(nx - 11, ly); ctx.lineTo(nx + 11, ly); ctx.stroke();
-      }
-      for (let s = 10; s <= q.staffStep; s += 2) {
-        const ly = baseY - s * stepPx;
-        ctx.beginPath(); ctx.moveTo(nx - 11, ly); ctx.lineTo(nx + 11, ly); ctx.stroke();
-      }
-      if (q.acc === '#' || q.acc === 'b') {
-        ctx.fillStyle = '#be185d';
-        ctx.font = 'bold 18px serif';
-        ctx.fillText(q.acc === '#' ? '♯' : '♭', nx - 20, ny + 6);
-      }
-      ctx.fillStyle = '#ec4899';
-      ctx.beginPath();
-      ctx.ellipse(nx, ny, 6.2, 4.5, -0.25, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#be185d';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      if (q.staffStep < 4) { ctx.moveTo(nx + 5.5, ny); ctx.lineTo(nx + 5.5, ny - 22); }
-      else { ctx.moveTo(nx - 5.5, ny); ctx.lineTo(nx - 5.5, ny + 22); }
-      ctx.stroke();
+      renderVexFlowStaff(sc, q, 184, 112);
     }
 
     function playQuestionAudio(q) {
@@ -2098,45 +2410,48 @@
       crownStageObj = null;
     }
 
-    // Layout 1: 3x3 Sky Tile Matrix
+    // Layout 1: Dynamic Sky Tile Matrix (supports 2..9 options cleanly!)
     function buildTilesArena(options, ans) {
       clearModeArena();
-      let idx = 0;
-      for (let r = -1; r <= 1; r++) {
-        for (let c = -1; c <= 1; c++) {
-          const x = c * METRICS.tileGap;
-          const z = r * METRICS.tileGap;
-          const color = TILE_COLORS[idx % TILE_COLORS.length];
-          const hexCss = '#' + color.toString(16).padStart(6, '0');
-          const label = options[idx] || '♪';
-          const fontPx = label.length > 8 ? 30 : (label.length > 5 ? 36 : 48);
-          const topTex = makeLabelTexture(label, '#ffffff', '#0f172a', 256, 256, fontPx, hexCss);
-          const sideMat = new THREE.MeshStandardMaterial({ color, roughness: 0.66, metalness: 0 });
-          const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.58, metalness: 0 });
+      const list = Array.isArray(options) && options.length ? options.slice(0, 9) : ['♪'];
+      const n = list.length;
+      const cols = n <= 4 ? 2 : 3;
+      const rows = Math.ceil(n / cols);
+      for (let idx = 0; idx < n; idx++) {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const rowCols = (r === rows - 1 && n % cols !== 0) ? (n % cols) : cols;
+        const x = (c - (rowCols - 1) * 0.5) * METRICS.tileGap;
+        const z = (r - (rows - 1) * 0.5) * METRICS.tileGap;
+        const color = TILE_COLORS[idx % TILE_COLORS.length];
+        const hexCss = '#' + color.toString(16).padStart(6, '0');
+        const label = list[idx];
+        const fontPx = label.length > 8 ? 30 : (label.length > 5 ? 36 : 48);
+        const topTex = makeLabelTexture(label, '#ffffff', '#0f172a', 256, 256, fontPx, hexCss);
+        const sideMat = new THREE.MeshStandardMaterial({ color, roughness: 0.66, metalness: 0 });
+        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.58, metalness: 0 });
 
-          const tileGroup = new THREE.Group();
-          const mesh = new THREE.Mesh(
-            new THREE.BoxGeometry(METRICS.tileSize, 0.64, METRICS.tileSize),
-            [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
-          );
-          mesh.position.y = 0.32;
-          mesh.receiveShadow = true;
+        const tileGroup = new THREE.Group();
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(METRICS.tileSize, 0.64, METRICS.tileSize),
+          [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
+        );
+        mesh.position.y = 0.32;
+        mesh.receiveShadow = true;
 
-          const signTex = makeLabelTexture(label, 'rgba(255,255,255,0.95)', '#0f172a', 260, 78, label.length > 8 ? 27 : 33, hexCss);
-          const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
-          sign.scale.set(3.4, 1.02, 1);
-          sign.position.y = 3.25;
+        const signTex = makeLabelTexture(label, 'rgba(255,255,255,0.95)', '#0f172a', 260, 78, label.length > 8 ? 27 : 33, hexCss);
+        const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
+        sign.scale.set(3.4, 1.02, 1);
+        sign.position.y = 3.25;
 
-          tileGroup.add(mesh, sign);
-          tileGroup.position.set(x, 0, z);
-          modeArenaGroup.add(tileGroup);
+        tileGroup.add(mesh, sign);
+        tileGroup.position.set(x, 0, z);
+        modeArenaGroup.add(tileGroup);
 
-          arenaTiles.push({
-            x, z, baseX: x, label, freq: Logic.labelToFreq(label, idx),
-            isCorrect: label === ans, sideMat, mesh: tileGroup, sign, dropped: false, dropVel: 0
-          });
-          idx++;
-        }
+        arenaTiles.push({
+          x, z, baseX: x, label, freq: Logic.labelToFreq(label, idx),
+          isCorrect: label === ans, sideMat, mesh: tileGroup, sign, dropped: false, dropVel: 0
+        });
       }
     }
 
@@ -2506,11 +2821,17 @@
       const val = (document.getElementById('roomCodeInput').value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
       return val.length >= 3 ? val : initRoom;
     }
-    const initMode = Logic.MODE_CONFIG[urlParams.get('mode')] ? urlParams.get('mode') : 'mix';
+    const urlModeParam = urlParams.get('mode');
+    const initMode = Logic.MODE_CONFIG[urlModeParam] ? urlModeParam : 'tiles';
     const initTopic = Logic.TOPIC_META[urlParams.get('topic')] ? urlParams.get('topic') : 'mixed';
     const initLevel = Logic.LEVEL_META[urlParams.get('level')] ? urlParams.get('level') : 'auto';
     const initCrowdParam = parseInt(urlParams.get('crowd') || '50', 10);
     const initCrowd = [0, 12, 30, 50].includes(initCrowdParam) ? initCrowdParam : 50;
+    const initStages = initMode === 'free'
+      ? []
+      : (initMode === 'mix'
+          ? Logic.buildMixPresetStages([])
+          : [{ mode: initMode, questionIds: [], questionCount: 5 }]);
     document.getElementById('roomCodeInput').value = initRoom;
     document.getElementById('roomTagMini').textContent = initRoom;
 
@@ -2535,11 +2856,22 @@
       camShake: 0,
       feverSparkleTimer: 0,
       targetCrowd: initCrowd,
+      roomPhase: initMode === 'free' ? 'free' : 'lobby',
       modeState: {
-        mode: initMode,
+        phase: initMode === 'free' ? 'free' : 'lobby',
+        mode: initMode === 'mix' ? 'tiles' : initMode,
         topic: initTopic,
         level: initLevel,
-        epochMs: Date.now(),
+        stages: initStages,
+        stageIndex: 0,
+        questionIndex: 0,
+        quizId: '',
+        quizTitle: '',
+        quizStatus: '',
+        quizSnapshot: null,
+        settings: Logic.normalizeWorldSettings({}),
+        epochMs: 0,
+        questionEpochMs: 0,
         seed: Logic.hashSeed(initRoom),
         seq: 1
       },
@@ -2559,14 +2891,16 @@
       crownClaimedRound: '',
       serverPlayerId: myClientId,
       isHost: true,
+      isTeacher: false,
       hasSyncedHost: false,
       spectating: false,
       kicked: false,
       authBlocked: false,
       clockOffsetMs: 0,
       activeRoundKey: '',
-      activePhase: 'idle',
+      activePhase: 'lobby',
       currentChallenge: null,
+      doneModalShownSeq: 0,
       gateScoredThisRound: false,
       gateFinishOrder: 0,
       lastTickSec: -1,
@@ -2703,30 +3037,48 @@
       return gain;
     }
 
-    function updateHudBadges() {
+    function updateHudBadges(rInfo) {
       const ms = state.modeState;
-      const mCfg = Logic.MODE_CONFIG[ms.mode] || Logic.MODE_CONFIG.free;
+      const stages = Logic.resolveStagesForModeState(ms);
+      const effMode = (rInfo && rInfo.effectiveMode) || state.effectiveMode || ms.mode || 'tiles';
+      const mCfg = Logic.MODE_CONFIG[effMode] || Logic.MODE_CONFIG.tiles;
       const tCfg = Logic.TOPIC_META[ms.topic] || Logic.TOPIC_META.mixed;
       const esc = state.escalation || Logic.ESCALATION_TIERS[0];
+      const settings = Logic.normalizeWorldSettings(ms.settings);
+      const rPhase = (rInfo && rInfo.roomPhase) || state.roomPhase || ms.phase || 'lobby';
+
       const mb = document.getElementById('modeBadge');
-      mb.textContent = mCfg.name;
-      mb.classList.toggle('active-round', ms.mode !== 'free');
-      document.getElementById('topicBadge').textContent = tCfg.label;
+      mb.textContent = (rPhase === 'playing' ? '🔒 ' : '') + mCfg.name;
+      mb.classList.toggle('active-round', rPhase === 'playing');
+      document.getElementById('topicBadge').textContent = ms.quizTitle ? ('📚 ' + ms.quizTitle) : tCfg.label;
       document.getElementById('hudScore').textContent = String(state.score);
       document.getElementById('hudStreak').textContent = String(state.streak);
       syncQuickDockSelection();
 
       const sb = document.getElementById('stageBadge');
-      if (ms.mode === 'free') {
+      if (rPhase === 'free' || ms.mode === 'free') {
         sb.textContent = '🎪 自由探索';
         sb.classList.remove('finale');
-      } else if (state.isFinale) {
-        sb.textContent = `👑 第 5/5 關 · ${esc.label} ${esc.speedMult.toFixed(1)}×`;
+      } else if (rPhase === 'lobby') {
+        sb.textContent = `⏳ 大廳等候 · 共 ${stages.length} 關`;
+        sb.classList.remove('finale');
+      } else if (rPhase === 'between') {
+        sb.textContent = `🎉 第 ${(rInfo ? rInfo.stageIndex : (ms.stageIndex || 0)) + 1}/${stages.length} 關完成`;
+        sb.classList.remove('finale');
+      } else if (rPhase === 'done') {
+        sb.textContent = '🏆 本場結算完成';
         sb.classList.add('finale');
       } else {
-        sb.textContent = `⚡ ${esc.label} · ${esc.speedMult.toFixed(1)}×`;
-        sb.classList.toggle('finale', esc.tier >= 4);
+        const sIdx = (rInfo ? rInfo.stageIndex : (ms.stageIndex || 0)) + 1;
+        const qIdx = (rInfo ? rInfo.questionIndex : (ms.questionIndex || 0)) + 1;
+        const qTot = (rInfo && rInfo.questionCount) || Logic.getStageQuestionCount(ms, sIdx - 1);
+        const speedStr = settings.escalate ? ` · ⚡${esc.speedMult.toFixed(1)}×` : '';
+        sb.textContent = `第 ${sIdx}/${stages.length} 關 · 題 ${qIdx}/${qTot}${speedStr}`;
+        sb.classList.toggle('finale', Boolean(rInfo && rInfo.isFinale));
       }
+
+      document.body.classList.toggle('stage-playing', rPhase === 'playing');
+      document.body.classList.toggle('hide-leaderboard', settings.showLeaderboard === false);
 
       const mult = getScoreMultiplier();
       const ft = document.getElementById('feverTag');
@@ -2737,6 +3089,117 @@
       } else {
         ft.classList.remove('show');
         player.model.aura.visible = false;
+      }
+    }
+
+    function openShowDonePodium() {
+      const entries = [{ name: player.name, score: state.score, isMe: true }];
+      remotePlayers.forEach(rp => entries.push({ name: rp.name, score: rp.score || 0 }));
+      bots.forEach(b => entries.push({ name: b.name, score: b.score || 0 }));
+      entries.sort((a, b) => b.score - a.score);
+      const medals = ['🥇', '🥈', '🥉'];
+      const host = document.getElementById('showDonePodium');
+      if (host) {
+        host.innerHTML = entries.slice(0, 10).map((e, i) =>
+          `<div class="podium-item ${i < 3 ? ('rank-' + (i + 1)) : ''}">` +
+          `<span>${medals[i] || ('#' + (i + 1))} ${escWorldHtml(e.name)}${e.isMe ? '（你）' : ''}</span>` +
+          `<span>${e.score} 分</span></div>`
+        ).join('');
+      }
+      const retBtn = document.getElementById('btnDoneReturnLobby');
+      if (retBtn) retBtn.style.display = state.isHost ? '' : 'none';
+      const quizLabel = state.modeState.quizTitle ? `「${state.modeState.quizTitle}」` : '本次派對';
+      document.getElementById('showDoneSub').textContent = `${quizLabel}已圓滿結束！成績僅留於本房間內，不寫入外部試算表。`;
+      document.getElementById('showDoneModal').classList.remove('hidden');
+      sfxFanfare();
+      spawnBurst(player.x, player.y + 2.4, player.z, 32);
+    }
+
+    function syncClassroomPhaseOverlays(rInfo) {
+      const ms = state.modeState;
+      const stages = Logic.resolveStagesForModeState(ms);
+      const rPhase = (rInfo && rInfo.roomPhase) || state.roomPhase || ms.phase || 'lobby';
+      const settings = Logic.normalizeWorldSettings(ms.settings);
+
+      const lobbyBar = document.getElementById('lobbyWaitBanner');
+      const hostBar = document.getElementById('hostPlayingBar');
+      const betweenBar = document.getElementById('stageBetweenBanner');
+      const hostLobbyActs = document.getElementById('lobbyWaitHostActions');
+      const stuLobbyActs = document.getElementById('lobbyWaitStudentActions');
+
+      if (!state.started) {
+        if (lobbyBar) lobbyBar.classList.remove('show');
+        if (hostBar) hostBar.classList.remove('show');
+        if (betweenBar) betweenBar.classList.remove('show');
+        return;
+      }
+
+      if (rPhase === 'lobby') {
+        if (lobbyBar) lobbyBar.classList.add('show');
+        if (hostBar) hostBar.classList.remove('show');
+        if (betweenBar) betweenBar.classList.remove('show');
+        const firstMode = stages[0] ? stages[0].mode : 'tiles';
+        const firstCfg = Logic.MODE_CONFIG[firstMode] || Logic.MODE_CONFIG.tiles;
+        const roomCode = getActiveRoomCode();
+        const totalHumans = 1 + remotePlayers.size;
+        document.getElementById('lobbyWaitTitle').textContent = state.isHost
+          ? `🎪 房號 ${roomCode} · 課堂大廳（已入場 ${totalHumans} 位真人）`
+          : `⏳ 房號 ${roomCode} · 等候老師開始關卡⋯`;
+        const pill = document.getElementById('lobbyWaitStagePill');
+        pill.textContent = stages.length > 1
+          ? `共 ${stages.length} 關 · 第 1 關 ${firstCfg.short}`
+          : `鎖定地形：${firstCfg.short}`;
+        const hasDraftQuiz = Boolean(ms.quizId && ms.quizStatus !== 'ready');
+        pill.className = 'cpb-pill' + (hasDraftQuiz ? ' draft' : (ms.quizId ? ' ready' : ''));
+        const qInfoText = ms.quizTitle
+          ? `題庫：「${ms.quizTitle}」${hasDraftQuiz ? '（⚠️ 尚為草稿，須審核確認為 Ready 才可開始）' : '（✅ 已確認可開賽）'}`
+          : '未選自訂題庫（開賽將使用內建後備題庫，建議先至「題庫與 AI 草稿」建立或選擇課堂題庫）';
+        const timeText = settings.roundSec > 0 ? `每題 ${settings.roundSec}s` : '依地形預設秒數';
+        document.getElementById('lobbyWaitSub').textContent = state.isHost
+          ? `${qInfoText} · ${timeText} · ${settings.escalate ? '越玩越快：開' : '越玩越快：關'} · ${settings.autoAdvance ? '自動換題' : '主持手動下一題'}`
+          : `目前場內共 ${totalHumans} 位同學在大廳等候，趁開賽前可先去換裝衣櫃選造型！`;
+        if (hostLobbyActs) hostLobbyActs.style.display = state.isHost ? 'flex' : 'none';
+        if (stuLobbyActs) stuLobbyActs.style.display = state.isHost ? 'none' : 'flex';
+        const startBtn = document.getElementById('btnLobbyStartShow');
+        if (startBtn) startBtn.disabled = hasDraftQuiz;
+      } else if (rPhase === 'playing') {
+        if (lobbyBar) lobbyBar.classList.remove('show');
+        if (betweenBar) betweenBar.classList.remove('show');
+        if (hostBar) {
+          hostBar.classList.toggle('show', state.isHost);
+          if (state.isHost) {
+            const sIdx = (rInfo ? rInfo.stageIndex : 0) + 1;
+            const qIdx = (rInfo ? rInfo.questionIndex : 0) + 1;
+            const qTot = (rInfo && rInfo.questionCount) || Logic.getStageQuestionCount(ms, sIdx - 1);
+            const effCfg = Logic.MODE_CONFIG[(rInfo && rInfo.effectiveMode) || state.effectiveMode] || Logic.MODE_CONFIG.tiles;
+            document.getElementById('hostPlayingMeta').textContent =
+              `🔒 第 ${sIdx}/${stages.length} 關 · 第 ${qIdx}/${qTot} 題 · ${effCfg.short}`;
+            const nextBtn = document.getElementById('btnHostNextQ');
+            if (nextBtn) {
+              const showNext = !settings.autoAdvance || Boolean(rInfo && rInfo.waitingForHostNext);
+              nextBtn.style.display = showNext ? '' : 'none';
+              nextBtn.textContent = (rInfo && rInfo.waitingForHostNext) ? '⏭ 下一題（等待主持）' : '⏭ 跳至下一題';
+            }
+          }
+        }
+      } else if (rPhase === 'between') {
+        if (lobbyBar) lobbyBar.classList.remove('show');
+        if (hostBar) hostBar.classList.remove('show');
+        if (betweenBar) betweenBar.classList.add('show');
+        const sIdx = (rInfo ? rInfo.stageIndex : (ms.stageIndex || 0)) + 1;
+        const nextMode = (rInfo && rInfo.nextStageMode) || (stages[sIdx] && stages[sIdx].mode) || 'tiles';
+        const nextCfg = Logic.MODE_CONFIG[nextMode] || Logic.MODE_CONFIG.tiles;
+        document.getElementById('betweenTitle').textContent = `🎉 第 ${sIdx} / ${stages.length} 關結束！中場休息`;
+        document.getElementById('betweenNextPill').textContent = `下一關地形：${nextCfg.name}`;
+        document.getElementById('betweenSub').textContent = state.isHost
+          ? '本關已結束，現在可切換或調整後續關卡行程，準備好請按「開始下一關」！'
+          : '本關結束！請等候老師開啟下一關⋯';
+        const bHost = document.getElementById('betweenHostActions');
+        if (bHost) bHost.style.display = state.isHost ? 'flex' : 'none';
+      } else {
+        if (lobbyBar) lobbyBar.classList.remove('show');
+        if (hostBar) hostBar.classList.remove('show');
+        if (betweenBar) betweenBar.classList.remove('show');
       }
     }
 
@@ -2809,8 +3272,11 @@
       const eff = roundInfo.effectiveMode || state.effectiveMode;
       const mCfg = Logic.MODE_CONFIG[eff] || Logic.MODE_CONFIG.tiles;
       const esc = roundInfo.escalation || state.escalation || Logic.ESCALATION_TIERS[0];
-      const kickerPrefix = state.modeState.mode === 'mix' ? `第 ${roundInfo.showRound || 1} / 5 關 · ` : '';
-      document.getElementById('stageIntroKicker').textContent = `${kickerPrefix}${esc.label}${roundInfo.isFinale ? ' · 👑 決賽雙倍分' : ''}`;
+      const sCount = roundInfo.stageCount || 1;
+      const sNum = (roundInfo.stageIndex || 0) + 1;
+      const kickerPrefix = sCount > 1 ? `第 ${sNum} / ${sCount} 關（鎖定地形） · ` : '鎖定地形 · ';
+      const settings = Logic.normalizeWorldSettings(state.modeState.settings);
+      document.getElementById('stageIntroKicker').textContent = `${kickerPrefix}${settings.escalate ? esc.label : '課堂標準節奏'}${roundInfo.isFinale ? ' · 👑 決賽雙倍分' : ''}`;
       document.getElementById('stageIntroTitle').textContent = mCfg.name;
       document.getElementById('stageIntroTip').textContent = STAGE_INTRO_TIPS[eff] || STAGE_INTRO_TIPS.tiles;
       const bannerEl = document.getElementById('stageIntroBanner');
@@ -2848,6 +3314,7 @@
 
     function enterNewSyncedRound(roundInfo) {
       const prevEff = state.effectiveMode;
+      state.roomPhase = roundInfo.roomPhase || 'lobby';
       state.effectiveMode = roundInfo.effectiveMode;
       state.showRound = roundInfo.showRound;
       state.showNumber = roundInfo.showNumber;
@@ -2857,40 +3324,53 @@
       const prevTier = state.lastEscalationTier;
       state.escalation = esc;
       state.lastEscalationTier = esc.tier;
-      updateHudBadges();
+      updateHudBadges(roundInfo);
+      syncClassroomPhaseOverlays(roundInfo);
 
       const promptWrap = document.getElementById('partyPrompt');
       const ms = state.modeState;
+      const settings = Logic.normalizeWorldSettings(ms.settings);
 
-      if (ms.mode === 'free') {
+      if (roundInfo.roomPhase === 'lobby' || roundInfo.roomPhase === 'between' || roundInfo.roomPhase === 'done' || roundInfo.effectiveMode === 'free') {
         clearModeArena();
         promptWrap.classList.add('is-hidden');
         drawMiniStaff(null);
         state.currentChallenge = null;
-        if (state.lastFlyoverMode !== 'free') triggerStageFlyover(roundInfo, false);
+        if (roundInfo.roomPhase === 'done' && state.doneModalShownSeq !== ms.seq) {
+          state.doneModalShownSeq = ms.seq;
+          openShowDonePodium();
+        }
+        if (roundInfo.effectiveMode === 'free' && state.lastFlyoverMode !== 'free') {
+          triggerStageFlyover(roundInfo, false);
+        }
         return;
       }
 
-      if (esc.tier > prevTier && roundInfo.roundNum > 0) {
+      if (settings.escalate && esc.tier > prevTier && roundInfo.questionIndex > 0) {
         showBanner(`⚡ 加速升級！${esc.label} (${esc.speedMult.toFixed(1)}×)`, 'info');
       }
 
       promptWrap.classList.remove('is-hidden');
-      const ch = Logic.generateRoundChallenge(state.effectiveMode, ms.topic, esc.tier, roundInfo.roundSeed);
+      const ch = Logic.resolveSyncedChallenge(ms, roundInfo);
+      if (!ch) return;
       state.currentChallenge = ch;
       state.gateScoredThisRound = false;
       state.gateFinishOrder = 0;
       state.lastTickSec = -1;
       player.lastStandingLabel = '';
 
-      const stagePrefix = ms.mode === 'mix' ? `第${state.showRound}/5關 · ` : '';
-      document.getElementById('partyBadge').textContent = `${stagePrefix}${esc.label} · ${ch.badge}${state.isFinale ? ' (決賽2倍!)' : ''}`;
+      const sNum = (roundInfo.stageIndex || 0) + 1;
+      const sCount = roundInfo.stageCount || 1;
+      const qNum = (roundInfo.questionIndex || 0) + 1;
+      const qTot = roundInfo.questionCount || 1;
+      const stagePrefix = sCount > 1 ? `第${sNum}/${sCount}關 · ` : '';
+      document.getElementById('partyBadge').textContent = `${stagePrefix}第${qNum}/${qTot}題 · ${ch.badge}${state.isFinale ? ' (決賽2倍!)' : ''}`;
       document.getElementById('partyTitle').textContent = ch.title;
       document.getElementById('partySub').textContent = ch.sub;
       drawMiniStaff(ch);
       playQuestionAudio(ch);
 
-      const layoutChanged = state.lastFlyoverMode !== state.effectiveMode || prevEff !== state.effectiveMode;
+      const layoutChanged = state.lastFlyoverMode !== state.effectiveMode || prevEff !== state.effectiveMode || roundInfo.questionIndex === 0;
       if (state.effectiveMode === 'tiles') {
         buildTilesArena(ch.options, ch.ans);
       } else if (state.effectiveMode === 'piano') {
@@ -2913,7 +3393,7 @@
         buildCrownArena(ch.orbs);
       }
       if (layoutChanged) {
-        triggerStageFlyover(roundInfo, false);
+        triggerStageFlyover(roundInfo, roundInfo.questionIndex === 0);
       }
       assignBotTargetsForChallenge(ch);
     }
@@ -3093,24 +3573,43 @@
     // =========================================================================
     function applyQuickModeSwitch(nextMode) {
       if (!Logic.MODE_CONFIG[nextMode]) return;
+      if (state.roomPhase === 'playing') {
+        showBanner('🔒 關卡進行中地形已鎖定！須待本關結束才可切換', 'err');
+        return;
+      }
       if (state.hasSyncedHost && !state.isHost) {
-        showBanner('🔒 僅房間主持／老師可切換全房關卡', 'info');
+        showBanner('🔒 僅房間主持／老師可設定關卡地形', 'info');
         return;
       }
       unlockAudio();
-      state.modeState = {
-        mode: nextMode,
-        topic: state.modeState.topic,
-        level: state.modeState.level,
-        epochMs: Date.now() + state.clockOffsetMs,
-        seed: (Math.random() * 0xffffffff) >>> 0,
+      const isFree = nextMode === 'free';
+      const nextStages = isFree
+        ? []
+        : (nextMode === 'mix'
+            ? Logic.buildMixPresetStages(state.selectedQuizDetail ? state.selectedQuizDetail.items : [])
+            : [{ mode: nextMode, questionIds: state.selectedQuizDetail ? state.selectedQuizDetail.items.map(i => i.id) : [], questionCount: 5 }]);
+      state.modeState = Object.assign({}, state.modeState, {
+        phase: isFree ? 'free' : 'lobby',
+        mode: isFree ? 'free' : nextStages[0].mode,
+        stages: nextStages,
+        stageIndex: 0,
+        questionIndex: 0,
+        epochMs: 0,
+        questionEpochMs: 0,
         seq: (state.modeState.seq || 1) + 1
-      };
+      });
       state.activeRoundKey = '';
-      state.pendingSyncPush = true;
       syncQuickDockSelection();
-      showBanner(`🗺️ 已切換地形：${Logic.MODE_CONFIG[nextMode].name}`, 'info');
-      pollWorldSync(false);
+      syncLobbyModeSummary();
+      showBanner(`🗺️ 大廳已預設地形：${Logic.MODE_CONFIG[nextMode].name}`, 'info');
+      if (worldHostApi && state.started) {
+        sendWorldHostAction('configure_lobby', {
+          mode: isFree ? 'free' : nextStages[0].mode,
+          stages: nextStages,
+          topic: state.modeState.topic,
+          settings: state.modeState.settings
+        });
+      }
     }
 
     document.getElementById('quickLayoutDock').addEventListener('click', (e) => {
@@ -3561,16 +4060,28 @@
     });
 
     function syncLobbyModeSummary() {
-      const mCfg = Logic.MODE_CONFIG[state.modeState.mode] || Logic.MODE_CONFIG.mix;
+      const stages = Logic.resolveStagesForModeState(state.modeState);
+      const firstMode = state.modeState.mode === 'free' ? 'free' : (stages[0] ? stages[0].mode : 'tiles');
+      const mCfg = Logic.MODE_CONFIG[firstMode] || Logic.MODE_CONFIG.tiles;
       const el = document.getElementById('lobbyModeSummary');
-      if (el) el.textContent = `${mCfg.name}（自動加速）`;
+      if (el) {
+        el.textContent = stages.length > 1
+          ? `🗺️ ${stages.length} 關行程（第 1 關：${mCfg.short} · 大廳等候開賽）`
+          : `${mCfg.name}（大廳等候開賽）`;
+      }
     }
     syncLobbyModeSummary();
 
     document.getElementById('lobbyModePicker').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-mode]');
       if (!btn) return;
-      state.modeState.mode = btn.dataset.mode;
+      const chosen = btn.dataset.mode;
+      const nextStages = chosen === 'mix'
+        ? Logic.buildMixPresetStages([])
+        : (chosen === 'free' ? [] : [{ mode: chosen, questionIds: [], questionCount: 5 }]);
+      state.modeState.phase = chosen === 'free' ? 'free' : 'lobby';
+      state.modeState.mode = chosen === 'mix' ? 'tiles' : chosen;
+      state.modeState.stages = nextStages;
       document.querySelectorAll('#lobbyModePicker .mode-card-btn').forEach(b => b.classList.toggle('active', b === btn));
       syncQuickDockSelection();
       syncLobbyModeSummary();
@@ -3587,6 +4098,7 @@
       document.body.classList.add('in-lobby');
       lobbyPodiumGroup.visible = true;
       clearModeArena();
+      syncClassroomPhaseOverlays(null);
       player.x = 0; player.y = 0.46; player.z = 0;
       player.vx = 0; player.vy = 0; player.vz = 0;
       player.danceType = 4; player.danceTimer = 1.6;
@@ -3594,6 +4106,13 @@
       document.getElementById('startOverlay').classList.remove('hidden');
     }
     document.getElementById('btnOpenLobby').addEventListener('click', () => returnToLobbyShowcase('wardrobe'));
+    document.getElementById('btnLobbyStudentWardrobe').addEventListener('click', () => returnToLobbyShowcase('wardrobe'));
+    document.getElementById('btnLobbyShareQr').addEventListener('click', () => {
+      returnToLobbyShowcase('lobby');
+      const wrap = document.getElementById('lobbyQrWrap');
+      if (wrap) wrap.classList.add('show');
+      refreshLobbyQr();
+    });
 
     document.getElementById('btnEnterWorld').addEventListener('click', () => {
       if (!partyShibaGeo) {
@@ -3608,10 +4127,14 @@
       const room = getActiveRoomCode();
       document.getElementById('roomCodeInput').value = room;
       document.getElementById('roomTagMini').textContent = room;
-      const firstLaunch = !state.hasEnteredOnce;
       state.hasEnteredOnce = true;
-      state.modeState.epochMs = Date.now() + state.clockOffsetMs;
-      state.modeState.seed = Logic.hashSeed(room + '_' + Date.now());
+      // Enter into classroom lobby (NOT starting timer/questions until host clicks Start!)
+      if (state.modeState.mode !== 'free' && state.modeState.phase !== 'playing') {
+        state.modeState.phase = 'lobby';
+        state.modeState.epochMs = 0;
+        state.modeState.questionEpochMs = 0;
+      }
+      state.modeState.seed = state.modeState.seed || Logic.hashSeed(room);
       state.started = true;
       state.kicked = false;
       state.authBlocked = false;
@@ -3620,33 +4143,210 @@
       lobbyPodiumGroup.visible = false;
       document.body.classList.remove('in-lobby');
       document.getElementById('startOverlay').classList.add('hidden');
-      // Fall Guys Cloud-Drop Spawn!
-      const sp = Logic.computeSpawnSlot(mySlotIndex, state.modeState.mode === 'mix' ? 'tiles' : state.modeState.mode);
+      const sp = Logic.computeSpawnSlot(mySlotIndex, state.modeState.mode === 'free' ? 'tiles' : state.modeState.mode);
       player.x = sp.x; player.y = 7.2; player.z = sp.z;
       player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = sp.yaw;
       player.danceTimer = 0;
       reconcileBotPool();
       renderLeaderboards();
-      if (firstLaunch) runCountdownSplash();
+      syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
       pollWorldSync(true);
     });
+
+    // =========================================================================
+    // 8B. CLASSROOM SHOW SETUP MODAL (LOCKED STAGES + KAHOOT-STYLE RULES)
+    // =========================================================================
+    const STAGE_MODE_OPTIONS = [
+      { id: 'tiles', label: '🟦 蜂巢地磚（最多9選）' },
+      { id: 'piano', label: '🎹 巨型琴鍵（13鍵）' },
+      { id: 'gates', label: '🚪 擺錘音門（4選）' },
+      { id: 'turntable', label: '💿 黑膠轉盤（4選）' },
+      { id: 'freeze', label: '🥁 四島鼓陣（4選）' },
+      { id: 'crown', label: '👑 金字塔皇冠（目標/干擾）' }
+    ];
 
     let pendingModalMode = state.modeState.mode;
     let pendingModalTopic = state.modeState.topic;
     let pendingModalCrowd = state.targetCrowd;
+    let pendingStages = Logic.resolveStagesForModeState(state.modeState);
+    let pendingQuizMeta = {
+      id: state.modeState.quizId || '',
+      title: state.modeState.quizTitle || '',
+      status: state.modeState.quizStatus || '',
+      items: []
+    };
+
+    function distributeQuizItemsAcrossStages(stagesList, items) {
+      if (!Array.isArray(items) || !items.length || !stagesList.length) return stagesList;
+      const out = stagesList.map(st => ({ mode: st.mode, questionIds: [], questionCount: 0 }));
+      for (let i = 0; i < items.length; i++) {
+        const bucket = Math.min(out.length - 1, Math.floor((i * out.length) / items.length));
+        out[bucket].questionIds.push(items[i].id);
+      }
+      return out.filter(st => st.questionIds.length > 0).map(st => ({
+        mode: st.mode,
+        questionIds: st.questionIds,
+        questionCount: st.questionIds.length
+      }));
+    }
+
+    function renderModalStages() {
+      const host = document.getElementById('modalStageList');
+      if (!host) return;
+      const isLocked = state.roomPhase === 'playing';
+      if (!pendingStages.length) {
+        host.innerHTML = '<div class="cpb-sub">🎪 目前為「自由派對樂園」（無計時自由探索，非計分關）。按下方「➕ 新增一關」可建立計分關卡。</div>';
+        return;
+      }
+      host.innerHTML = pendingStages.map((st, idx) => {
+        const optsHtml = STAGE_MODE_OPTIONS.map(o =>
+          `<option value="${o.id}"${o.id === st.mode ? ' selected' : ''}>${o.label}</option>`
+        ).join('');
+        const qInfo = pendingQuizMeta.id && st.questionIds && st.questionIds.length
+          ? `<span class="cpb-pill">${st.questionIds.length} 題</span>`
+          : `<label style="display:flex;align-items:center;gap:4px;">題數 <input type="number" min="1" max="20" value="${st.questionCount || 5}" data-stage-count="${idx}" style="width:52px;"${isLocked ? ' disabled' : ''}></label>`;
+        return `<div class="stage-row">` +
+          `<span class="stage-idx">第 ${idx + 1} 關</span>` +
+          `<select data-stage-mode="${idx}"${isLocked ? ' disabled' : ''}>${optsHtml}</select>` +
+          qInfo +
+          (pendingStages.length > 1 && !isLocked
+            ? `<button type="button" class="cpb-btn danger" data-stage-del="${idx}" style="padding:3px 8px;margin-left:auto;">✕</button>`
+            : '') +
+          `</div>`;
+      }).join('');
+    }
+
+    function renderModalQuizSummary() {
+      const titleEl = document.getElementById('modalQuizTitle');
+      const statusEl = document.getElementById('modalQuizStatus');
+      const clearBtn = document.getElementById('btnModalClearQuiz');
+      const fallbackWrap = document.getElementById('modalFallbackTopicWrap');
+      const startBtn = document.getElementById('btnModalStartShow');
+      const isLocked = state.roomPhase === 'playing';
+
+      if (pendingQuizMeta.id) {
+        const isReady = pendingQuizMeta.status === 'ready';
+        titleEl.textContent = `📚 ${pendingQuizMeta.title || pendingQuizMeta.id}`;
+        statusEl.textContent = isReady ? '✅ 已確認 (Ready)' : '⚠️ 草稿 (Draft，未確認不可開賽)';
+        statusEl.className = 'cpb-pill ' + (isReady ? 'ready' : 'draft');
+        clearBtn.style.display = isLocked ? 'none' : '';
+        fallbackWrap.style.display = 'none';
+        startBtn.disabled = isLocked || !isReady;
+      } else {
+        titleEl.textContent = '未選自訂題庫（將使用內建後備題庫）';
+        statusEl.textContent = '後備題庫';
+        statusEl.className = 'cpb-pill';
+        clearBtn.style.display = 'none';
+        fallbackWrap.style.display = '';
+        startBtn.disabled = isLocked || !pendingStages.length;
+      }
+    }
+
+    function readModalRulesSettings() {
+      return Logic.normalizeWorldSettings({
+        roundSec: Number(document.getElementById('ruleRoundSec').value) || 0,
+        revealSec: Number(document.getElementById('ruleRevealSec').value) || 0,
+        escalate: document.getElementById('ruleEscalate').checked,
+        shuffleQuestions: document.getElementById('ruleShuffleQ').checked,
+        shuffleOptions: document.getElementById('ruleShuffleOpt').checked,
+        showLeaderboard: document.getElementById('ruleShowBoard').checked,
+        autoAdvance: document.getElementById('ruleAutoAdvance').checked,
+        crowdTarget: pendingModalCrowd
+      });
+    }
 
     function openModeModal() {
       pendingModalMode = state.modeState.mode;
       pendingModalTopic = state.modeState.topic;
       pendingModalCrowd = state.targetCrowd;
+      pendingStages = state.modeState.mode === 'free' ? [] : Logic.resolveStagesForModeState(state.modeState);
+      pendingQuizMeta = {
+        id: state.modeState.quizId || '',
+        title: state.modeState.quizTitle || '',
+        status: state.modeState.quizStatus || '',
+        items: (state.selectedQuizDetail && state.selectedQuizDetail.id === state.modeState.quizId)
+          ? state.selectedQuizDetail.items
+          : ((state.modeState.quizSnapshot && state.modeState.quizSnapshot.items) || [])
+      };
+      const curSettings = Logic.normalizeWorldSettings(state.modeState.settings);
+      document.getElementById('ruleRoundSec').value = String(curSettings.roundSec || 0);
+      document.getElementById('ruleRevealSec').value = String(curSettings.revealSec || 0);
+      document.getElementById('ruleEscalate').checked = curSettings.escalate === true;
+      document.getElementById('ruleShuffleQ').checked = curSettings.shuffleQuestions === true;
+      document.getElementById('ruleShuffleOpt').checked = curSettings.shuffleOptions !== false;
+      document.getElementById('ruleShowBoard').checked = curSettings.showLeaderboard !== false;
+      document.getElementById('ruleAutoAdvance').checked = curSettings.autoAdvance !== false;
+
+      const isLocked = state.roomPhase === 'playing';
+      document.getElementById('modeLockNotice').classList.toggle('show', isLocked);
+      document.getElementById('btnAddStage').disabled = isLocked;
+      document.getElementById('btnPresetMixStages').disabled = isLocked;
+      document.getElementById('btnSwitchFreeMode').disabled = isLocked;
+      document.getElementById('btnApplyMode').disabled = isLocked && state.isHost;
+
       document.querySelectorAll('#modalModeGrid .mode-card-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === pendingModalMode));
       document.querySelectorAll('#modalTopicGrid .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.topic === pendingModalTopic));
       document.querySelectorAll('#modalCrowdGrid .seg-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.crowd, 10) === pendingModalCrowd));
+      renderModalStages();
+      renderModalQuizSummary();
       document.getElementById('modeModal').classList.remove('hidden');
     }
+
     document.getElementById('btnOpenModeSwitcher').addEventListener('click', openModeModal);
     document.getElementById('modeBadge').addEventListener('click', openModeModal);
+    document.getElementById('btnLobbyOpenSetup').addEventListener('click', openModeModal);
+    document.getElementById('btnBetweenEditSetup').addEventListener('click', openModeModal);
     document.getElementById('btnCloseModeModal').addEventListener('click', () => document.getElementById('modeModal').classList.add('hidden'));
+
+    document.getElementById('modalStageList').addEventListener('change', (e) => {
+      const mIdx = e.target.getAttribute('data-stage-mode');
+      const cIdx = e.target.getAttribute('data-stage-count');
+      if (mIdx !== null && pendingStages[Number(mIdx)]) {
+        pendingStages[Number(mIdx)].mode = e.target.value;
+      } else if (cIdx !== null && pendingStages[Number(cIdx)]) {
+        pendingStages[Number(cIdx)].questionCount = Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 5));
+      }
+    });
+    document.getElementById('modalStageList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-stage-del]');
+      if (!del) return;
+      const idx = Number(del.getAttribute('data-stage-del'));
+      if (pendingStages.length > 1) {
+        pendingStages.splice(idx, 1);
+        if (pendingQuizMeta.id && pendingQuizMeta.items.length) {
+          pendingStages = distributeQuizItemsAcrossStages(pendingStages, pendingQuizMeta.items);
+        }
+        renderModalStages();
+      }
+    });
+    document.getElementById('btnAddStage').addEventListener('click', () => {
+      if (pendingStages.length >= 12) return;
+      const nextMode = Logic.SCORED_MODES[pendingStages.length % Logic.SCORED_MODES.length];
+      pendingStages.push({ mode: nextMode, questionIds: [], questionCount: 5 });
+      if (pendingQuizMeta.id && pendingQuizMeta.items.length) {
+        pendingStages = distributeQuizItemsAcrossStages(pendingStages, pendingQuizMeta.items);
+      }
+      renderModalStages();
+      renderModalQuizSummary();
+    });
+    document.getElementById('btnPresetMixStages').addEventListener('click', () => {
+      pendingStages = Logic.buildMixPresetStages(pendingQuizMeta.id ? pendingQuizMeta.items : []);
+      renderModalStages();
+      renderModalQuizSummary();
+      showBanner('🎡 已載入五關預設行程（每關鎖定單一地形）', 'info');
+    });
+    document.getElementById('btnSwitchFreeMode').addEventListener('click', () => {
+      pendingStages = [];
+      pendingModalMode = 'free';
+      renderModalStages();
+      renderModalQuizSummary();
+    });
+    document.getElementById('btnModalClearQuiz').addEventListener('click', () => {
+      pendingQuizMeta = { id: '', title: '', status: '', items: [] };
+      if (!pendingStages.length) pendingStages = [{ mode: 'tiles', questionIds: [], questionCount: 5 }];
+      renderModalStages();
+      renderModalQuizSummary();
+    });
 
     document.getElementById('modalModeGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-mode]');
@@ -3667,29 +4367,543 @@
       document.querySelectorAll('#modalCrowdGrid .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
     });
 
-    document.getElementById('btnApplyMode').addEventListener('click', () => {
+    async function applyLobbyConfiguration() {
       unlockAudio();
       state.targetCrowd = pendingModalCrowd;
       reconcileBotPool();
-      if (!state.hasSyncedHost || state.isHost) {
-        state.modeState = {
-          mode: pendingModalMode,
+      if (state.hasSyncedHost && !state.isHost) {
+        showBanner('👥 已更新本機人數設定（關卡由主持／老師同步）', 'info');
+        document.getElementById('modeModal').classList.add('hidden');
+        return;
+      }
+      if (state.roomPhase === 'playing') {
+        showBanner('🔒 關卡進行中無法更改地形行程', 'err');
+        return;
+      }
+      const nextSettings = readModalRulesSettings();
+      const isFree = pendingStages.length === 0;
+      const stagesToSend = isFree ? [] : pendingStages;
+      state.modeState = Object.assign({}, state.modeState, {
+        phase: isFree ? 'free' : (state.roomPhase === 'between' ? 'between' : 'lobby'),
+        mode: isFree ? 'free' : stagesToSend[0].mode,
+        topic: pendingModalTopic,
+        stages: stagesToSend,
+        quizId: pendingQuizMeta.id || '',
+        quizTitle: pendingQuizMeta.title || '',
+        quizStatus: pendingQuizMeta.status || '',
+        settings: nextSettings,
+        seq: (state.modeState.seq || 1) + 1
+      });
+      state.activeRoundKey = '';
+      syncLobbyModeSummary();
+      updateHudBadges();
+      syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+      if (worldHostApi && state.started) {
+        await sendWorldHostAction('configure_lobby', {
+          mode: isFree ? 'free' : stagesToSend[0].mode,
           topic: pendingModalTopic,
-          level: 'auto',
-          epochMs: Date.now() + state.clockOffsetMs,
-          seed: (Math.random() * 0xffffffff) >>> 0,
-          seq: (state.modeState.seq || 1) + 1
-        };
-        state.lastEscalationTier = 1;
-        state.activeRoundKey = '';
-        state.pendingSyncPush = true;
-        showBanner(`🎮 已切換：${Logic.MODE_CONFIG[pendingModalMode].name}`, 'info');
-        pollWorldSync(false);
-      } else {
-        showBanner('👥 已更新本機人數設定（關卡由主持／老師同步切換）', 'info');
+          stages: stagesToSend,
+          quizId: pendingQuizMeta.id || '',
+          clearQuiz: !pendingQuizMeta.id,
+          settings: nextSettings
+        });
+      }
+      showBanner('💾 已儲存大廳設定並同步給全房', 'ok');
+      document.getElementById('modeModal').classList.add('hidden');
+    }
+
+    async function startClassroomShowFromConfig(useModalInputs) {
+      unlockAudio();
+      if (state.hasSyncedHost && !state.isHost) {
+        showBanner('🔒 僅房間主持／老師可開始關卡', 'err');
+        return;
+      }
+      const settings = useModalInputs ? readModalRulesSettings() : Logic.normalizeWorldSettings(state.modeState.settings);
+      const stages = useModalInputs ? pendingStages : Logic.resolveStagesForModeState(state.modeState);
+      const quizId = useModalInputs ? pendingQuizMeta.id : (state.modeState.quizId || '');
+      const quizStatus = useModalInputs ? pendingQuizMeta.status : (state.modeState.quizStatus || '');
+      const topic = useModalInputs ? pendingModalTopic : (state.modeState.topic || 'mixed');
+
+      if (!stages.length) {
+        showBanner('請至少安排 1 個計分關卡再開始', 'err');
+        return;
+      }
+      if (quizId && quizStatus !== 'ready') {
+        showBanner('⚠️ 該題庫仍為草稿（Draft），請先審核並設為「已確認 Ready」再開始！', 'err');
+        return;
+      }
+      if (useModalInputs) {
+        state.targetCrowd = pendingModalCrowd;
+        reconcileBotPool();
       }
       document.getElementById('modeModal').classList.add('hidden');
+      document.getElementById('showDoneModal').classList.add('hidden');
+
+      if (worldHostApi && state.started) {
+        const res = await sendWorldHostAction('start_show', {
+          quizId: quizId || '',
+          useBuiltin: !quizId,
+          topic: topic,
+          stages: stages,
+          settings: settings,
+          resetScores: true
+        });
+        if (res && res.ok) {
+          state.score = 0;
+          state.streak = 0;
+          showBanner('🚀 關卡開始！地形已鎖定！', 'ok');
+        }
+      } else {
+        // Offline / local preview fallback
+        const now = Date.now() + state.clockOffsetMs;
+        state.score = 0;
+        state.streak = 0;
+        state.modeState = Object.assign({}, state.modeState, {
+          phase: 'playing',
+          mode: stages[0].mode,
+          topic: topic,
+          stages: stages,
+          stageIndex: 0,
+          questionIndex: 0,
+          quizSnapshot: (state.selectedQuizDetail && state.selectedQuizDetail.id === quizId)
+            ? { id: state.selectedQuizDetail.id, title: state.selectedQuizDetail.title, items: state.selectedQuizDetail.items }
+            : null,
+          settings: settings,
+          epochMs: now,
+          questionEpochMs: now,
+          seed: (Math.random() * 0xffffffff) >>> 0,
+          seq: (state.modeState.seq || 1) + 1
+        });
+        state.activeRoundKey = '';
+        showBanner('🚀 關卡開始！地形已鎖定！', 'ok');
+      }
+    }
+
+    document.getElementById('btnApplyMode').addEventListener('click', applyLobbyConfiguration);
+    document.getElementById('btnModalStartShow').addEventListener('click', () => startClassroomShowFromConfig(true));
+    document.getElementById('btnLobbyStartShow').addEventListener('click', () => startClassroomShowFromConfig(false));
+
+    // Host Playing / Between / Done Action Buttons
+    document.getElementById('btnHostNextQ').addEventListener('click', async () => {
+      unlockAudio();
+      if (worldHostApi && state.started) {
+        await sendWorldHostAction('next_question', {});
+      } else {
+        const stages = Logic.resolveStagesForModeState(state.modeState);
+        const sIdx = state.modeState.stageIndex || 0;
+        const tot = Logic.getStageQuestionCount(state.modeState, sIdx);
+        const nextQ = (state.modeState.questionIndex || 0) + 1;
+        if (nextQ < tot) {
+          state.modeState.questionIndex = nextQ;
+          state.modeState.questionEpochMs = Date.now() + state.clockOffsetMs;
+        } else if (sIdx + 1 < stages.length) {
+          state.modeState.phase = 'between';
+        } else {
+          state.modeState.phase = 'done';
+        }
+        state.activeRoundKey = '';
+      }
     });
+    document.getElementById('btnHostEndShow').addEventListener('click', async () => {
+      unlockAudio();
+      if (worldHostApi && state.started) {
+        await sendWorldHostAction('end_show', {});
+      } else {
+        state.modeState.phase = 'done';
+        state.activeRoundKey = '';
+      }
+    });
+    document.getElementById('btnBetweenEndShow').addEventListener('click', async () => {
+      unlockAudio();
+      if (worldHostApi && state.started) await sendWorldHostAction('end_show', {});
+      else { state.modeState.phase = 'done'; state.activeRoundKey = ''; }
+    });
+    document.getElementById('btnHostNextStage').addEventListener('click', async () => {
+      unlockAudio();
+      if (worldHostApi && state.started) {
+        await sendWorldHostAction('next_stage', {});
+      } else {
+        const stages = Logic.resolveStagesForModeState(state.modeState);
+        const nextS = (state.modeState.stageIndex || 0) + 1;
+        if (nextS < stages.length) {
+          const now = Date.now() + state.clockOffsetMs;
+          state.modeState.phase = 'playing';
+          state.modeState.stageIndex = nextS;
+          state.modeState.questionIndex = 0;
+          state.modeState.mode = stages[nextS].mode;
+          state.modeState.epochMs = now;
+          state.modeState.questionEpochMs = now;
+          state.modeState.seq = (state.modeState.seq || 1) + 1;
+        } else {
+          state.modeState.phase = 'done';
+        }
+        state.activeRoundKey = '';
+      }
+    });
+    document.getElementById('btnDoneReturnLobby').addEventListener('click', async () => {
+      unlockAudio();
+      document.getElementById('showDoneModal').classList.add('hidden');
+      if (worldHostApi && state.started) {
+        await sendWorldHostAction('return_lobby', {});
+      } else {
+        state.modeState.phase = 'lobby';
+        state.modeState.stageIndex = 0;
+        state.modeState.questionIndex = 0;
+        state.modeState.epochMs = 0;
+        state.modeState.questionEpochMs = 0;
+        state.modeState.seq = (state.modeState.seq || 1) + 1;
+        state.activeRoundKey = '';
+      }
+    });
+    document.getElementById('btnCloseShowDone').addEventListener('click', () => {
+      document.getElementById('showDoneModal').classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 8C. TEACHER QUIZ BANK, VEXFLOW NOTATION EDITOR & AI SCOPED TOKEN MANAGER
+    // =========================================================================
+    let teacherQuizzesCache = [];
+    let editingQuiz = null; // { id, title, brief, status, items, stages, settings }
+
+    function setQuizBankMsg(txt, isErr) {
+      const el = document.getElementById('quizBankMsg');
+      if (!el) return;
+      el.textContent = txt || '';
+      el.style.color = isErr ? '#dc2626' : '#0369a1';
+    }
+
+    function renderQuizListUI() {
+      const wrap = document.getElementById('quizListWrap');
+      if (!wrap) return;
+      if (!teacherQuizzesCache.length) {
+        wrap.innerHTML = '<div class="cpb-sub">尚無已儲存的個人題庫。可點「➕ 新建空白題庫」或「🤖 匯入 AI 草稿 JSON」。</div>';
+        return;
+      }
+      wrap.innerHTML = teacherQuizzesCache.map((q) => {
+        const badgeCls = q.status === 'ready' ? 'ready' : 'draft';
+        const badgeTxt = q.status === 'ready' ? '✅ Ready' : '⚠️ 草稿';
+        const isSel = pendingQuizMeta.id === q.id;
+        return `<div class="token-row">` +
+          `<div><strong>${escWorldHtml(q.title)}</strong> <span class="cpb-pill ${badgeCls}">${badgeTxt}</span> <span style="color:#64748b;">(${q.count || 0} 題)</span></div>` +
+          `<div class="cpb-actions">` +
+            `<button type="button" class="cpb-btn ${isSel ? 'sky' : ''}" data-q-select="${escWorldHtml(q.id)}">${isSel ? '已選取' : '選用'}</button>` +
+            `<button type="button" class="cpb-btn" data-q-edit="${escWorldHtml(q.id)}">✏️ 預覽／審核</button>` +
+            `<button type="button" class="cpb-btn danger" data-q-del="${escWorldHtml(q.id)}">刪除</button>` +
+          `</div></div>`;
+      }).join('');
+    }
+
+    function renderQuizEditorItems() {
+      const wrap = document.getElementById('editQuizItemsWrap');
+      if (!wrap || !editingQuiz) return;
+      wrap.innerHTML = editingQuiz.items.map((it, idx) => {
+        const optsStr = (it.options || []).join(', ');
+        const hasStaff = typeof it.staffStep === 'number';
+        return `<div class="quiz-item-card" data-qitem-idx="${idx}">` +
+          `<div class="quiz-item-top">` +
+            `<strong>第 ${idx + 1} 題 (${escWorldHtml(it.id || ('q' + (idx + 1)))})</strong>` +
+            `<button type="button" class="cpb-btn danger" data-qitem-del="${idx}" style="padding:3px 8px;">刪除</button>` +
+          `</div>` +
+          `<input type="text" class="quiz-field" data-qitem-title="${idx}" value="${escWorldHtml(it.title || '')}" placeholder="題幹（≤120字）" maxlength="120" />` +
+          `<div class="quiz-item-inputs">` +
+            `<input type="text" data-qitem-opts="${idx}" value="${escWorldHtml(optsStr)}" placeholder="選項（以逗號分隔，如 C4, D4, E4, F4）" />` +
+            `<input type="text" data-qitem-ans="${idx}" value="${escWorldHtml(it.ans || '')}" placeholder="正確答案（須與選項之一完全相符）" maxlength="40" />` +
+          `</div>` +
+          `<div class="quiz-item-inputs">` +
+            `<select data-qitem-clef="${idx}">` +
+              `<option value=""${!it.clef ? ' selected' : ''}>無五線譜</option>` +
+              `<option value="treble"${it.clef === 'treble' ? ' selected' : ''}>高音譜號 Treble</option>` +
+              `<option value="bass"${it.clef === 'bass' ? ' selected' : ''}>低音譜號 Bass</option>` +
+              `<option value="alto"${it.clef === 'alto' ? ' selected' : ''}>中音譜號 Alto</option>` +
+              `<option value="tenor"${it.clef === 'tenor' ? ' selected' : ''}>次中音譜號 Tenor</option>` +
+            `</select>` +
+            `<div style="display:flex;gap:4px;">` +
+              `<input type="number" min="-10" max="18" data-qitem-step="${idx}" value="${hasStaff ? it.staffStep : ''}" placeholder="線位 staffStep (如 -2=C4)" />` +
+              `<select data-qitem-acc="${idx}" style="width:72px;">` +
+                `<option value=""${!it.acc ? ' selected' : ''}>無記號</option>` +
+                `<option value="#"${it.acc === '#' ? ' selected' : ''}>♯</option>` +
+                `<option value="b"${it.acc === 'b' ? ' selected' : ''}>♭</option>` +
+              `</select>` +
+            `</div>` +
+          `</div>` +
+          (hasStaff ? `<div class="quiz-vex-preview" data-qitem-vex="${idx}"></div>` : '') +
+        `</div>`;
+      }).join('');
+
+      // Render live VexFlow previews for all notation items!
+      editingQuiz.items.forEach((it, idx) => {
+        if (typeof it.staffStep === 'number') {
+          const box = wrap.querySelector(`[data-qitem-vex="${idx}"]`);
+          if (box) renderVexFlowStaff(box, it, 168, 92);
+        }
+      });
+    }
+
+    function openQuizInEditor(quizObj) {
+      editingQuiz = {
+        id: quizObj.id || '',
+        title: quizObj.title || '',
+        brief: quizObj.brief || '',
+        status: quizObj.status === 'ready' ? 'ready' : 'draft',
+        items: Array.isArray(quizObj.items) && quizObj.items.length
+          ? quizObj.items.map((it, i) => Object.assign({ id: it.id || ('q' + (i + 1)) }, it))
+          : [{ id: 'q1', title: '請跳上高音譜號中央 C（Do）', options: ['C4', 'D4', 'E4', 'F4'], ans: 'C4', clef: 'treble', staffStep: -2, acc: '', audio: [261.63] }],
+        stages: Array.isArray(quizObj.stages) ? quizObj.stages : [],
+        settings: Logic.normalizeWorldSettings(quizObj.settings)
+      };
+      document.getElementById('quizEditorWrap').style.display = 'block';
+      document.getElementById('quizEditorHeading').textContent = editingQuiz.id ? '✏️ 審核／編輯題庫' : '✏️ 新建題庫草稿';
+      const pill = document.getElementById('quizEditorStatusPill');
+      pill.textContent = editingQuiz.status === 'ready' ? '✅ 已確認 (Ready)' : '⚠️ 草稿 (未確認不可開賽)';
+      pill.className = 'cpb-pill ' + (editingQuiz.status === 'ready' ? 'ready' : 'draft');
+      document.getElementById('editQuizTitle').value = editingQuiz.title;
+      document.getElementById('editQuizBrief').value = editingQuiz.brief;
+      renderQuizEditorItems();
+    }
+
+    function syncEditingQuizFromDom() {
+      if (!editingQuiz) return;
+      editingQuiz.title = document.getElementById('editQuizTitle').value.trim();
+      editingQuiz.brief = document.getElementById('editQuizBrief').value.trim();
+      const wrap = document.getElementById('editQuizItemsWrap');
+      editingQuiz.items.forEach((it, idx) => {
+        const tEl = wrap.querySelector(`[data-qitem-title="${idx}"]`);
+        const oEl = wrap.querySelector(`[data-qitem-opts="${idx}"]`);
+        const aEl = wrap.querySelector(`[data-qitem-ans="${idx}"]`);
+        const cEl = wrap.querySelector(`[data-qitem-clef="${idx}"]`);
+        const sEl = wrap.querySelector(`[data-qitem-step="${idx}"]`);
+        const acEl = wrap.querySelector(`[data-qitem-acc="${idx}"]`);
+        if (tEl) it.title = tEl.value.trim();
+        if (oEl) it.options = oEl.value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        if (aEl) it.ans = aEl.value.trim();
+        if (cEl && cEl.value) it.clef = cEl.value;
+        else delete it.clef;
+        if (sEl && sEl.value !== '') it.staffStep = Math.round(Number(sEl.value));
+        else delete it.staffStep;
+        if (acEl && acEl.value) it.acc = acEl.value;
+        else delete it.acc;
+      });
+    }
+
+    async function fetchTeacherQuizzes() {
+      if (!worldApiBase) { setQuizBankMsg('尚未連線後端 API，僅能使用本機預覽。', true); return; }
+      try {
+        const res = await fetch(worldApiBase + '/world/quizzes', { headers: getWorldAuthHeaders() });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.ok) {
+          setQuizBankMsg(res.status === 401 ? '請先於主頁登入老師帳號以存取課堂題庫。' : ('讀取題庫失敗：' + (data && data.error || res.status)), true);
+          return;
+        }
+        teacherQuizzesCache = data.quizzes || [];
+        renderQuizListUI();
+        setQuizBankMsg(`已載入 ${teacherQuizzesCache.length} 份個人題庫。`, false);
+      } catch (e) {
+        setQuizBankMsg('連線題庫 API 失敗。', true);
+      }
+    }
+
+    async function loadSingleTeacherQuiz(id) {
+      if (!worldApiBase) return null;
+      const res = await fetch(worldApiBase + '/world/quizzes/' + encodeURIComponent(id), { headers: getWorldAuthHeaders() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) return null;
+      return data.quiz;
+    }
+
+    async function saveEditingQuiz(targetStatus) {
+      syncEditingQuizFromDom();
+      if (!editingQuiz) return;
+      const payload = {
+        id: editingQuiz.id || undefined,
+        title: editingQuiz.title,
+        brief: editingQuiz.brief,
+        status: targetStatus,
+        items: editingQuiz.items,
+        stages: editingQuiz.stages && editingQuiz.stages.length ? editingQuiz.stages : undefined,
+        settings: editingQuiz.settings
+      };
+      const localCheck = Logic.normalizeWorldQuiz(payload);
+      if (!localCheck.ok) {
+        setQuizBankMsg('題庫格式有誤：' + localCheck.error + '（請檢查題幹、選項與正確答案）', true);
+        return;
+      }
+      if (!worldApiBase) {
+        setQuizBankMsg('尚未設定後端 API 網址。', true);
+        return;
+      }
+      const res = await fetch(worldApiBase + '/world/quizzes', {
+        method: 'POST',
+        headers: getWorldAuthHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        setQuizBankMsg('儲存失敗：' + ((data && data.error) || res.status), true);
+        return;
+      }
+      const saved = data.quiz;
+      editingQuiz = saved;
+      state.selectedQuizDetail = saved;
+      openQuizInEditor(saved);
+      await fetchTeacherQuizzes();
+      if (targetStatus === 'ready') {
+        pendingQuizMeta = { id: saved.id, title: saved.title, status: 'ready', items: saved.items };
+        pendingStages = saved.stages && saved.stages.length
+          ? saved.stages.map(s => ({ mode: s.mode, questionIds: s.questionIds.slice(), questionCount: s.questionIds.length }))
+          : [{ mode: 'tiles', questionIds: saved.items.map(i => i.id), questionCount: saved.items.length }];
+        state.modeState.quizId = saved.id;
+        state.modeState.quizTitle = saved.title;
+        state.modeState.quizStatus = 'ready';
+        state.modeState.stages = pendingStages;
+        renderModalStages();
+        renderModalQuizSummary();
+        syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+        setQuizBankMsg('✅ 題庫已審核確認為 Ready 並套用到目前大廳！', false);
+      } else {
+        setQuizBankMsg('💾 已儲存為草稿（須審核確認 Ready 後才可開賽）。', false);
+      }
+    }
+
+    async function fetchQuizTokens() {
+      if (!worldApiBase) return;
+      const listEl = document.getElementById('quizTokenList');
+      const res = await fetch(worldApiBase + '/world/quiz-tokens', { headers: getWorldAuthHeaders() });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        if (listEl) listEl.innerHTML = '<div class="cpb-sub">須以老師帳號登入方可管理 AI 權杖。</div>';
+        return;
+      }
+      const toks = data.tokens || [];
+      listEl.innerHTML = toks.length
+        ? toks.map(t => `<div class="token-row"><span>🔑 ${escWorldHtml(t.label)} · ${t.revokedAt ? '已撤銷' : '啟用中'}</span>` +
+            (t.revokedAt ? '' : `<button type="button" class="cpb-btn danger" data-tok-revoke="${escWorldHtml(t.id)}" style="padding:3px 8px;">撤銷</button>`) +
+            `</div>`).join('')
+        : '<div class="cpb-sub">尚未建立任何外部 AI 權杖。</div>';
+    }
+
+    function openQuizBankModal() {
+      document.getElementById('quizBankModal').classList.remove('hidden');
+      setQuizBankMsg('', false);
+      fetchTeacherQuizzes();
+    }
+
+    document.getElementById('btnLobbyOpenQuizBank').addEventListener('click', openQuizBankModal);
+    document.getElementById('btnModalOpenQuizBank').addEventListener('click', openQuizBankModal);
+    document.getElementById('btnCloseQuizBank').addEventListener('click', () => {
+      document.getElementById('quizBankModal').classList.add('hidden');
+      renderModalStages();
+      renderModalQuizSummary();
+    });
+    document.getElementById('btnRefreshQuizzes').addEventListener('click', fetchTeacherQuizzes);
+    document.getElementById('btnNewQuizDraft').addEventListener('click', () => openQuizInEditor({ title: '', brief: '', status: 'draft', items: [] }));
+    document.getElementById('btnToggleAiImport').addEventListener('click', () => {
+      const box = document.getElementById('aiImportBox');
+      box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+    });
+    document.getElementById('btnToggleTokenPanel').addEventListener('click', () => {
+      const box = document.getElementById('aiTokenBox');
+      const show = box.style.display === 'none';
+      box.style.display = show ? 'flex' : 'none';
+      if (show) fetchQuizTokens();
+    });
+    document.getElementById('btnParseAiJson').addEventListener('click', () => {
+      try {
+        const raw = JSON.parse(document.getElementById('aiImportJson').value);
+        const check = Logic.normalizeWorldQuiz(raw, { forceDraft: true });
+        if (!check.ok) {
+          setQuizBankMsg('AI JSON 驗證失敗：' + check.error, true);
+          return;
+        }
+        openQuizInEditor(check.quiz);
+        document.getElementById('aiImportBox').style.display = 'none';
+        setQuizBankMsg('📥 已載入 AI 草稿，請預覽譜面與題目後按「審核確認 Ready」。', false);
+      } catch (e) {
+        setQuizBankMsg('JSON 格式解析錯誤，請確認不含多餘文字或 Markdown 標記。', true);
+      }
+    });
+    document.getElementById('btnMintQuizToken').addEventListener('click', async () => {
+      if (!worldApiBase) return;
+      const label = document.getElementById('newTokenLabel').value.trim() || 'AI 出題助手';
+      const res = await fetch(worldApiBase + '/world/quiz-tokens', {
+        method: 'POST', headers: getWorldAuthHeaders(), body: JSON.stringify({ label })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.ok) {
+        setQuizBankMsg('產生權杖失敗（需老師登入）', true);
+        return;
+      }
+      const banner = document.getElementById('mintedTokenBanner');
+      banner.style.display = 'block';
+      banner.textContent = `請立即複製（僅顯示一次）：Bearer ${data.token}  |  POST ${worldApiBase}/world/quizzes`;
+      fetchQuizTokens();
+    });
+    document.getElementById('quizTokenList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-tok-revoke]');
+      if (!btn || !worldApiBase) return;
+      const id = btn.getAttribute('data-tok-revoke');
+      await fetch(worldApiBase + '/world/quiz-tokens/revoke', {
+        method: 'POST', headers: getWorldAuthHeaders(), body: JSON.stringify({ id })
+      });
+      fetchQuizTokens();
+    });
+    document.getElementById('quizListWrap').addEventListener('click', async (e) => {
+      const sel = e.target.closest('[data-q-select]');
+      const ed = e.target.closest('[data-q-edit]');
+      const del = e.target.closest('[data-q-del]');
+      if (sel) {
+        const q = await loadSingleTeacherQuiz(sel.getAttribute('data-q-select'));
+        if (!q) return;
+        state.selectedQuizDetail = q;
+        pendingQuizMeta = { id: q.id, title: q.title, status: q.status, items: q.items };
+        pendingStages = q.stages && q.stages.length
+          ? q.stages.map(s => ({ mode: s.mode, questionIds: s.questionIds.slice(), questionCount: s.questionIds.length }))
+          : [{ mode: 'tiles', questionIds: q.items.map(i => i.id), questionCount: q.items.length }];
+        state.modeState.quizId = q.id;
+        state.modeState.quizTitle = q.title;
+        state.modeState.quizStatus = q.status;
+        state.modeState.stages = pendingStages;
+        renderQuizListUI();
+        renderModalStages();
+        renderModalQuizSummary();
+        syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+        setQuizBankMsg(q.status === 'ready' ? `✅ 已選用「${q.title}」` : `⚠️ 已選用草稿「${q.title}」，請點「預覽／審核」確認為 Ready 才可開賽`, false);
+      } else if (ed) {
+        const q = await loadSingleTeacherQuiz(ed.getAttribute('data-q-edit'));
+        if (q) openQuizInEditor(q);
+      } else if (del && worldApiBase) {
+        const id = del.getAttribute('data-q-del');
+        await fetch(worldApiBase + '/world/quizzes/' + encodeURIComponent(id) + '/delete', {
+          method: 'POST', headers: getWorldAuthHeaders()
+        });
+        if (pendingQuizMeta.id === id) pendingQuizMeta = { id: '', title: '', status: '', items: [] };
+        fetchTeacherQuizzes();
+      }
+    });
+    document.getElementById('editQuizItemsWrap').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-qitem-del]');
+      if (!del || !editingQuiz) return;
+      syncEditingQuizFromDom();
+      const idx = Number(del.getAttribute('data-qitem-del'));
+      if (editingQuiz.items.length > 1) {
+        editingQuiz.items.splice(idx, 1);
+        renderQuizEditorItems();
+      }
+    });
+    document.getElementById('editQuizItemsWrap').addEventListener('change', (e) => {
+      if (e.target.hasAttribute('data-qitem-clef') || e.target.hasAttribute('data-qitem-step') || e.target.hasAttribute('data-qitem-acc')) {
+        syncEditingQuizFromDom();
+        renderQuizEditorItems();
+      }
+    });
+    document.getElementById('btnAddQuizItem').addEventListener('click', () => {
+      if (!editingQuiz || editingQuiz.items.length >= 40) return;
+      syncEditingQuizFromDom();
+      const nextNum = editingQuiz.items.length + 1;
+      editingQuiz.items.push({ id: 'q' + nextNum, title: '', options: ['C4', 'D4', 'E4', 'F4'], ans: 'C4' });
+      renderQuizEditorItems();
+    });
+    document.getElementById('btnSaveQuizDraft').addEventListener('click', () => saveEditingQuiz('draft'));
+    document.getElementById('btnSaveQuizReady').addEventListener('click', () => saveEditingQuiz('ready'));
 
     const fullBoardModal = document.getElementById('fullBoardModal');
     document.getElementById('btnOpenFullBoard').addEventListener('click', () => {
@@ -3734,8 +4948,30 @@
       return String(str == null ? '' : str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
 
+    function applyIncomingModeState(rm) {
+      if (!rm || typeof rm !== 'object') return;
+      const prev = state.modeState || {};
+      const changed = rm.seq !== prev.seq ||
+        rm.seed !== prev.seed ||
+        rm.mode !== prev.mode ||
+        rm.phase !== prev.phase ||
+        rm.stageIndex !== prev.stageIndex ||
+        rm.questionIndex !== prev.questionIndex ||
+        rm.epochMs !== prev.epochMs ||
+        rm.questionEpochMs !== prev.questionEpochMs;
+      if (!changed) return;
+      const wasOther = rm.hostId && rm.hostId !== state.serverPlayerId && rm.hostId !== myClientId && rm.seq > (prev.seq || 0);
+      state.modeState = Object.assign({}, prev, rm, {
+        settings: Logic.normalizeWorldSettings(rm.settings)
+      });
+      state.activeRoundKey = '';
+      if (wasOther && rm.phase === 'playing') {
+        showBanner(`📢 ${rm.hostName || '老師'} 開始了 ${Logic.MODE_CONFIG[state.modeState.mode]?.name || '新關卡'}！`, 'info');
+      }
+    }
+
     async function sendWorldHostAction(action, extra) {
-      if (!worldHostApi || !state.isHost) return;
+      if (!worldHostApi || !state.isHost) return null;
       try {
         const room = getActiveRoomCode();
         const res = await fetch(worldHostApi, {
@@ -3744,11 +4980,18 @@
           body: JSON.stringify(Object.assign({ room, id: myClientId, clientKey: myClientKey, action }, extra || {}))
         });
         const data = await res.json().catch(() => null);
-        if (data && data.ok) {
-          if (action === 'kick') showBanner('🚫 已移出該玩家', 'info');
-          pollWorldSync(false);
+        if (!res.ok || !data || !data.ok) {
+          if (data && data.error === 'mode_locked') showBanner('🔒 關卡進行中地形已鎖定！', 'err');
+          else if (data && data.error === 'quiz_not_ready') showBanner('⚠️ 草稿題庫不可開賽，請先審核為 Ready！', 'err');
+          return data;
         }
-      } catch (e) {}
+        if (data.modeState) applyIncomingModeState(data.modeState);
+        if (action === 'kick') showBanner('🚫 已移出該玩家', 'info');
+        pollWorldSync(false);
+        return data;
+      } catch (e) {
+        return null;
+      }
     }
 
     let syncInFlight = false;
@@ -3776,21 +5019,13 @@
         if (pendingHit) {
           payload.hitEvent = pendingHit;
         }
-        if (state.pendingSyncPush) {
+        if (isInitialJoin) {
           payload.modeState = {
             mode: state.modeState.mode,
             topic: state.modeState.topic,
             level: state.modeState.level,
-            seed: state.modeState.seed,
-            seq: state.modeState.seq,
-            resetEpoch: true
-          };
-          state.pendingSyncPush = false;
-        } else if (isInitialJoin) {
-          payload.modeState = {
-            mode: state.modeState.mode,
-            topic: state.modeState.topic,
-            level: state.modeState.level,
+            stages: state.modeState.stages,
+            settings: state.modeState.settings,
             seed: state.modeState.seed,
             seq: 1,
             resetEpoch: false
@@ -3835,6 +5070,7 @@
           const wasSpec = state.spectating;
           state.hasSyncedHost = true;
           state.isHost = !!data.self.isHost;
+          state.isTeacher = !!data.self.isTeacher;
           state.spectating = !!data.self.spectating;
           if (data.self.id) state.serverPlayerId = data.self.id;
           if (data.self.reconnected) {
@@ -3864,30 +5100,14 @@
             showBanner(`💥 被 ${bk.byName || '同學'} 撞飛啦！`, 'err');
           }
           if (state.spectating && !wasSpec) {
-            showBanner('👀 已加入房間（本回合旁觀，下一關自動加入！）', 'info');
+            showBanner('👀 已加入房間（本回合旁觀，下一題自動加入！）', 'info');
           } else if (!state.spectating && wasSpec) {
-            showBanner('🎉 新回合開始，已正式加入競賽！', 'ok');
+            showBanner('🎉 新題目開始，已正式加入競賽！', 'ok');
           }
         }
 
         if (data.modeState) {
-          const rm = data.modeState;
-          const changed = rm.seq !== state.modeState.seq || rm.seed !== state.modeState.seed || rm.mode !== state.modeState.mode || rm.epochMs !== state.modeState.epochMs;
-          if (changed) {
-            const wasOther = rm.hostId && rm.hostId !== state.serverPlayerId && rm.hostId !== myClientId && rm.seq > state.modeState.seq;
-            state.modeState = {
-              mode: rm.mode || 'mix',
-              topic: rm.topic || 'mixed',
-              level: rm.level || 'auto',
-              epochMs: rm.epochMs || Date.now(),
-              seed: rm.seed || 12345,
-              seq: rm.seq || 1
-            };
-            state.activeRoundKey = '';
-            if (wasOther) {
-              showBanner(`📢 ${rm.hostName || '主持'} 切換了 ${Logic.MODE_CONFIG[state.modeState.mode]?.name || '新地形'}`, 'info');
-            }
-          }
+          applyIncomingModeState(data.modeState);
         }
 
         const selfId = state.serverPlayerId || myClientId;
@@ -3943,6 +5163,9 @@
         }
         if (rosterChanged || remotePlayers.size > 0) reconcileBotPool();
         else updatePlayerCountHud();
+        if (state.roomPhase === 'lobby' || state.roomPhase === 'between') {
+          syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+        }
       } catch (e) {} finally { syncInFlight = false; }
     }
 
@@ -4343,7 +5566,7 @@
         const syncedNow = Date.now() + state.clockOffsetMs;
         const rInfo = Logic.computeSyncedRound(state.modeState, syncedNow);
         state.turntableAngle = rInfo.turntableAngle;
-        const rKey = `${state.modeState.seq}_${state.modeState.mode}_${rInfo.roundNum}`;
+        const rKey = rInfo.roundKey || `${state.modeState.seq}_${state.modeState.mode}_${rInfo.roundNum}`;
 
         if (rKey !== state.activeRoundKey) {
           state.activeRoundKey = rKey;
@@ -4351,7 +5574,10 @@
           enterNewSyncedRound(rInfo);
         } else if (rInfo.phase !== state.activePhase) {
           state.activePhase = rInfo.phase;
-          if (rInfo.phase === 'reveal') evaluateRoundReveal();
+          if (rInfo.roomPhase === 'playing' && rInfo.phase === 'reveal') {
+            evaluateRoundReveal();
+            syncClassroomPhaseOverlays(rInfo);
+          }
         }
 
         if (turntableObj) {
@@ -4360,13 +5586,13 @@
           turntableObj.centerSweeper.mesh.rotation.y = turntableObj.centerSweeper.angle;
         }
 
-        if (state.modeState.mode !== 'free') {
+        if (rInfo.roomPhase === 'playing' && rInfo.effectiveMode !== 'free') {
           const timerEl = document.getElementById('partyTimer');
           const fillEl = document.getElementById('roundProgressFill');
           const urgent = rInfo.phase === 'countdown' && rInfo.timeLeft <= 2.5;
           timerEl.textContent = rInfo.phase === 'countdown'
             ? `⏱ ${Math.max(0, rInfo.timeLeft).toFixed(1)}s`
-            : `✨ 揭曉答案`;
+            : (rInfo.waitingForHostNext ? `⏭ 等候主持下一題` : `✨ 揭曉答案`);
           timerEl.classList.toggle('urgent', urgent);
           fillEl.style.width = rInfo.phase === 'countdown' ? `${(rInfo.progress * 100).toFixed(1)}%` : '100%';
           fillEl.className = 'progress-fill' + (rInfo.phase === 'reveal' ? ' reveal' : (urgent ? ' urgent' : ''));
