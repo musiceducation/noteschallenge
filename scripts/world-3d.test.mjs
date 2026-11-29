@@ -803,6 +803,15 @@ test('world-3d.html and shiba-slide-3d.html inline scripts parse cleanly, Sprite
     assert.equal(html.includes('AbilityRadar'), false, `${file} must not write to ability radar`);
     assert.equal(html.includes('MUSIC1'), false, `${file} should not default to hardcoded global MUSIC1 room`);
     assert.match(html, /\bid="fgLobbyTabs"/);
+    assert.match(html, /\bid="rolePickerView"/, `${file} must include first-screen Teacher vs Student role split`);
+    assert.match(html, /\bid="teacherWizardView"/, `${file} must include Teacher 3-step Kahoot wizard`);
+    assert.match(html, /\bid="twStep1"/);
+    assert.match(html, /\bid="twStep2"/);
+    assert.match(html, /\bid="twStep3"/);
+    assert.match(html, /\bid="studentLobbyView"/, `${file} must include clean Student waiting lobby`);
+    assert.match(html, /body\.host-projection/, `${file} must include Teacher panoramic projection mode CSS`);
+    assert.match(html, /body\.stage-playing/, `${file} must include minimal in-game HUD CSS`);
+    assert.match(html, /initCrowdParam\s*=\s*parseInt\(urlParams\.get\('crowd'\)\s*\|\|\s*'0',\s*10\)/, `${file} must default crowd size to 0 (real players only)`);
     assert.match(html, /\bid="patternPicker"/);
     assert.match(html, /\bid="facePicker"/);
     assert.match(html, /\bid="stageIntroBanner"/);
