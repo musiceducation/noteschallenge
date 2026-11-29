@@ -386,6 +386,23 @@
     { level: 'advanced', title: '收集「中國五聲音階」（宮商角徵羽 Do Re Mi Sol La）！', targets: ['Do (宮)', 'Re (商)', 'Mi (角)', 'Sol (徵)', 'La (羽)', '宮', '徵'], decoys: ['Fa (清角)', 'Si (變宮)', 'F♯4', 'B♭4', 'E♭', 'A♭', 'C♯'] }
   ];
 
+  var SCORED_MODES = ['tiles', 'piano', 'gates', 'turntable', 'freeze', 'crown'];
+  var VALID_CLEFS = ['treble', 'bass', 'alto', 'tenor'];
+  var VALID_ACCS = ['', '#', 'b', 'n', '##', 'bb'];
+  var VALID_DURATIONS = ['w', 'h', 'q', '8'];
+  var VALID_KEY_SIGS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb'];
+
+  var DEFAULT_SETTINGS = {
+    roundSec: 0,
+    revealSec: 0,
+    escalate: false,
+    shuffleQuestions: false,
+    shuffleOptions: true,
+    showLeaderboard: true,
+    autoAdvance: true,
+    crowdTarget: 0
+  };
+
   var ESCALATION_TIERS = [
     { tier: 1, label: 'Lv.1 熱身',   speedMult: 1.00, timerFactor: 1.00, bpm: 120, poolMode: 'basic' },
     { tier: 2, label: 'Lv.2 加速',   speedMult: 1.20, timerFactor: 0.90, bpm: 128, poolMode: 'mixed' },
@@ -400,15 +417,313 @@
     return ESCALATION_TIERS[idx];
   }
 
+  function sanitizeQuizText(raw, maxLen) {
+    var s = String(raw == null ? '' : raw);
+    s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
+    s = s.replace(/<style[\s\S]*?<\/style>/gi, '');
+    s = s.replace(/<[^>]*>/g, '');
+    s = s.replace(/[\u0000-\u001f\u007f]/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (maxLen && s.length > maxLen) s = s.slice(0, maxLen).trim();
+    return s;
+  }
+
+  function normalizePianoKeyId(raw) {
+    var s = sanitizeQuizText(raw, 40);
+    if (!s) return '';
+    for (var i = 0; i < PIANO_STAGE_KEYS.length; i++) {
+      if (PIANO_STAGE_KEYS[i].id === s || PIANO_STAGE_KEYS[i].label === s) return PIANO_STAGE_KEYS[i].id;
+    }
+    var head = s.split(/[\s(/（]/)[0]
+      .replace(/♯/g, '#')
+      .replace(/♭/g, 'b')
+      .trim();
+    var enharmonic = {
+      'Db4': 'C#4', 'D#4': 'Eb4', 'Gb4': 'F#4', 'Ab4': 'G#4', 'A#4': 'Bb4',
+      'C#': 'C#4', 'Db': 'C#4', 'Eb': 'Eb4', 'D#': 'Eb4', 'F#': 'F#4', 'Gb': 'F#4',
+      'G#': 'G#4', 'Ab': 'G#4', 'Bb': 'Bb4', 'A#': 'Bb4',
+      'C': 'C4', 'D': 'D4', 'E': 'E4', 'F': 'F4', 'G': 'G4', 'A': 'A4', 'B': 'B4'
+    };
+    var mapped = enharmonic[head] || head;
+    for (var j = 0; j < PIANO_STAGE_KEYS.length; j++) {
+      if (PIANO_STAGE_KEYS[j].id.toLowerCase() === mapped.toLowerCase()) return PIANO_STAGE_KEYS[j].id;
+    }
+    return '';
+  }
+
+  function staffStepToVexKey(clef, staffStep, acc) {
+    var c = VALID_CLEFS.indexOf(clef) >= 0 ? clef : 'treble';
+    var baseMap = { treble: 30, bass: 18, alto: 24, tenor: 22 }; // C0=0; E4=30, G2=18, F3=24, D3=22
+    var diatonic = baseMap[c] + Math.round(Number(staffStep) || 0);
+    var letters = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];
+    var octave = Math.floor(diatonic / 7);
+    var letter = letters[((diatonic % 7) + 7) % 7];
+    var cleanAcc = VALID_ACCS.indexOf(acc) >= 0 ? acc : '';
+    return {
+      clef: c,
+      key: letter + cleanAcc + '/' + octave,
+      baseKey: letter + '/' + octave,
+      acc: cleanAcc
+    };
+  }
+
+  function normalizeWorldSettings(raw) {
+    var src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    var roundSecRaw = Number(src.roundSec);
+    var revealSecRaw = Number(src.revealSec);
+    var crowdRaw = Math.floor(Number(src.crowdTarget));
+    var validCrowds = [0, 12, 30, 50];
+    return {
+      roundSec: (Number.isFinite(roundSecRaw) && roundSecRaw >= 5 && roundSecRaw <= 60) ? Number(roundSecRaw.toFixed(1)) : 0,
+      revealSec: (Number.isFinite(revealSecRaw) && revealSecRaw >= 1 && revealSecRaw <= 15) ? Number(revealSecRaw.toFixed(1)) : 0,
+      escalate: src.escalate === true,
+      shuffleQuestions: src.shuffleQuestions === true,
+      shuffleOptions: src.shuffleOptions !== false,
+      showLeaderboard: src.showLeaderboard !== false,
+      autoAdvance: src.autoAdvance !== false,
+      crowdTarget: validCrowds.indexOf(crowdRaw) >= 0 ? crowdRaw : 0
+    };
+  }
+
+  function buildMixPresetStages(items) {
+    var list = Array.isArray(items) ? items : [];
+    if (!list.length) {
+      return MIX_ROTATION.map(function (m) {
+        return { mode: m, questionIds: [], questionCount: 1 };
+      });
+    }
+    var stageCount = Math.min(MIX_ROTATION.length, list.length);
+    var stages = [];
+    for (var i = 0; i < stageCount; i++) {
+      stages.push({ mode: MIX_ROTATION[i], questionIds: [] });
+    }
+    for (var j = 0; j < list.length; j++) {
+      var bucket = Math.min(stageCount - 1, Math.floor((j * stageCount) / list.length));
+      stages[bucket].questionIds.push(list[j].id);
+    }
+    return stages;
+  }
+
+  function normalizeFreqArray(arr, maxLen) {
+    if (!Array.isArray(arr) || !arr.length) return null;
+    var out = [];
+    for (var i = 0; i < arr.length && out.length < maxLen; i++) {
+      var f = Number(arr[i]);
+      if (Number.isFinite(f) && f >= 55 && f <= 2600) out.push(Number(f.toFixed(2)));
+    }
+    return out.length ? out : null;
+  }
+
+  function normalizeWorldQuiz(raw, opts) {
+    var options = opts || {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, error: 'bad_quiz' };
+    }
+    var title = sanitizeQuizText(raw.title, 80);
+    if (!title) return { ok: false, error: 'missing_title' };
+    var brief = sanitizeQuizText(raw.brief, 240);
+    var rawStatus = String(raw.status || 'draft').trim().toLowerCase();
+    var status = options.forceDraft ? 'draft' : (rawStatus === 'ready' ? 'ready' : 'draft');
+
+    if (!Array.isArray(raw.items) || raw.items.length < 1 || raw.items.length > 40) {
+      return { ok: false, error: 'bad_items_count' };
+    }
+
+    var items = [];
+    var seenIds = {};
+    for (var i = 0; i < raw.items.length; i++) {
+      var src = raw.items[i];
+      if (!src || typeof src !== 'object' || Array.isArray(src)) {
+        return { ok: false, error: 'bad_item_' + i };
+      }
+      var rawId = String(src.id || ('q' + (i + 1))).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || ('q' + (i + 1));
+      var id = rawId;
+      var suffix = 2;
+      while (seenIds[id]) { id = rawId.slice(0, 34) + '_' + suffix; suffix++; }
+      seenIds[id] = true;
+
+      var qTitle = sanitizeQuizText(src.title, 120);
+      if (!qTitle) return { ok: false, error: 'missing_item_title_' + id };
+
+      var targets = Array.isArray(src.targets)
+        ? src.targets.map(function (t) { return sanitizeQuizText(t, 40); }).filter(Boolean).slice(0, 7)
+        : null;
+      var decoys = Array.isArray(src.decoys)
+        ? src.decoys.map(function (d) { return sanitizeQuizText(d, 40); }).filter(Boolean).slice(0, 7)
+        : null;
+
+      var rawOpts = Array.isArray(src.options) ? src.options : [];
+      var cleanOpts = [];
+      for (var oi = 0; oi < rawOpts.length && cleanOpts.length < 13; oi++) {
+        var oStr = sanitizeQuizText(rawOpts[oi], 40);
+        if (oStr && cleanOpts.indexOf(oStr) === -1) cleanOpts.push(oStr);
+      }
+
+      var ans = sanitizeQuizText(src.ans, 40);
+      if (!cleanOpts.length && targets && targets.length && decoys && decoys.length) {
+        cleanOpts = targets.concat(decoys).filter(function (v, idx, arr) { return arr.indexOf(v) === idx; }).slice(0, 13);
+        if (!ans) ans = targets[0];
+      }
+      if (!cleanOpts.length && ans && normalizePianoKeyId(ans)) {
+        cleanOpts = [ans];
+      }
+      if (!cleanOpts.length || !ans || cleanOpts.indexOf(ans) === -1) {
+        return { ok: false, error: 'bad_item_options_' + id };
+      }
+
+      var item = {
+        id: id,
+        title: qTitle,
+        options: cleanOpts,
+        ans: ans
+      };
+
+      var clefStr = String(src.clef || '').trim().toLowerCase();
+      if (VALID_CLEFS.indexOf(clefStr) >= 0) item.clef = clefStr;
+      if (src.staffStep !== undefined && src.staffStep !== null && src.staffStep !== '') {
+        var stepNum = Math.round(Number(src.staffStep));
+        if (Number.isFinite(stepNum) && stepNum >= -10 && stepNum <= 18) item.staffStep = stepNum;
+      }
+      var accStr = String(src.acc == null ? '' : src.acc).trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+      if (accStr && VALID_ACCS.indexOf(accStr) >= 0) item.acc = accStr;
+      var ksStr = String(src.keySig || '').trim();
+      if (ksStr && VALID_KEY_SIGS.indexOf(ksStr) >= 0) item.keySig = ksStr;
+      var durStr = String(src.duration || '').trim().toLowerCase();
+      if (durStr && VALID_DURATIONS.indexOf(durStr) >= 0) item.duration = durStr;
+
+      var audioArr = normalizeFreqArray(src.audio, 8);
+      if (audioArr) item.audio = audioArr;
+      var seqArr = normalizeFreqArray(src.seq, 8);
+      if (seqArr) item.seq = seqArr;
+      var chordArr = normalizeFreqArray(src.chord, 6);
+      if (chordArr) item.chord = chordArr;
+      if (targets && targets.length) item.targets = targets;
+      if (decoys && decoys.length) item.decoys = decoys;
+
+      items.push(item);
+    }
+
+    var itemById = {};
+    items.forEach(function (it) { itemById[it.id] = it; });
+
+    var stages = [];
+    if (Array.isArray(raw.stages) && raw.stages.length > 0) {
+      if (raw.stages.length > 12) return { ok: false, error: 'too_many_stages' };
+      for (var si = 0; si < raw.stages.length; si++) {
+        var st = raw.stages[si];
+        if (!st || typeof st !== 'object') return { ok: false, error: 'bad_stage_' + si };
+        var stMode = String(st.mode || '').trim().toLowerCase();
+        if (SCORED_MODES.indexOf(stMode) === -1) return { ok: false, error: 'bad_stage_mode_' + si };
+        var qIds = Array.isArray(st.questionIds)
+          ? st.questionIds.map(function (q) { return String(q || '').trim(); }).filter(function (q) { return !!itemById[q]; })
+          : [];
+        if (!qIds.length) {
+          if (raw.stages.length === 1) qIds = items.map(function (it) { return it.id; });
+          else return { ok: false, error: 'empty_stage_' + si };
+        }
+        // Validate per-mode option requirements on bound items
+        for (var qi = 0; qi < qIds.length; qi++) {
+          var bound = itemById[qIds[qi]];
+          if (stMode === 'gates' || stMode === 'freeze' || stMode === 'turntable') {
+            if (bound.options.length !== 4) return { ok: false, error: 'stage_requires_4_options_' + bound.id };
+          } else if (stMode === 'tiles') {
+            if (bound.options.length < 2 || bound.options.length > 9) return { ok: false, error: 'tiles_options_range_' + bound.id };
+          } else if (stMode === 'piano') {
+            if (!normalizePianoKeyId(bound.ans)) return { ok: false, error: 'piano_invalid_key_' + bound.id };
+          } else if (stMode === 'crown') {
+            var hasGood = (bound.targets && bound.targets.length > 0) || !!bound.ans;
+            var hasBad = (bound.decoys && bound.decoys.length > 0) || bound.options.length >= 2;
+            if (!hasGood || !hasBad) return { ok: false, error: 'crown_needs_targets_decoys_' + bound.id };
+          }
+        }
+        stages.push({ mode: stMode, questionIds: qIds });
+      }
+    } else {
+      // Infer clean default single stage when stages omitted
+      var allFour = items.every(function (it) { return it.options.length === 4; });
+      var allTiles = items.every(function (it) { return it.options.length >= 2 && it.options.length <= 9; });
+      var allPiano = items.every(function (it) { return !!normalizePianoKeyId(it.ans); });
+      var defaultMode = allTiles ? 'tiles' : (allPiano ? 'piano' : (allFour ? 'gates' : 'tiles'));
+      stages = [{ mode: defaultMode, questionIds: items.map(function (it) { return it.id; }) }];
+    }
+
+    var settings = normalizeWorldSettings(raw.settings);
+    return {
+      ok: true,
+      quiz: {
+        title: title,
+        brief: brief,
+        status: status,
+        items: items,
+        stages: stages,
+        settings: settings
+      }
+    };
+  }
+
+  function resolveStagesForModeState(modeState) {
+    if (modeState && Array.isArray(modeState.stages) && modeState.stages.length > 0) {
+      var clean = [];
+      for (var i = 0; i < modeState.stages.length; i++) {
+        var st = modeState.stages[i];
+        if (st && SCORED_MODES.indexOf(st.mode) >= 0) {
+          clean.push({
+            mode: st.mode,
+            questionIds: Array.isArray(st.questionIds) ? st.questionIds.slice() : [],
+            questionCount: Math.max(0, Math.floor(Number(st.questionCount) || 0))
+          });
+        }
+      }
+      if (clean.length) return clean;
+    }
+    var m = (modeState && SCORED_MODES.indexOf(modeState.mode) >= 0) ? modeState.mode : 'tiles';
+    return [{ mode: m, questionIds: [], questionCount: 5 }];
+  }
+
+  function getStageQuestionOrder(modeState, stageIndex) {
+    var stages = resolveStagesForModeState(modeState);
+    var stage = stages[stageIndex] || stages[0];
+    var snap = modeState && modeState.quizSnapshot;
+    if (snap && Array.isArray(snap.items) && snap.items.length > 0) {
+      var ids = (stage.questionIds && stage.questionIds.length)
+        ? stage.questionIds.slice()
+        : snap.items.map(function (it) { return it.id; });
+      var settings = normalizeWorldSettings(modeState.settings);
+      if (settings.shuffleQuestions && ids.length > 1) {
+        var baseSeed = (Number(modeState.seed) >>> 0) || 12345;
+        var qRng = createSeededRng(hashSeed(baseSeed + ':stage:' + stageIndex));
+        ids = shuffleWithRng(ids, qRng);
+      }
+      return ids;
+    }
+    return null;
+  }
+
+  function getStageQuestionCount(modeState, stageIndex) {
+    var order = getStageQuestionOrder(modeState, stageIndex);
+    if (order) return order.length;
+    var stages = resolveStagesForModeState(modeState);
+    var stage = stages[stageIndex] || stages[0];
+    if (stage.questionCount > 0) return stage.questionCount;
+    return 5;
+  }
+
   function computeSyncedRound(modeState, syncedNowMs) {
-    var mode = (modeState && MODE_CONFIG[modeState.mode]) ? modeState.mode : 'free';
-    var cfg = MODE_CONFIG[mode];
-    if (mode === 'free') {
+    var ms = modeState || {};
+    var roomPhase = ms.phase || (ms.mode === 'free' ? 'free' : (ms.stages ? 'lobby' : 'playing'));
+    var mode = (ms.mode && MODE_CONFIG[ms.mode]) ? ms.mode : 'tiles';
+
+    if (mode === 'free' || roomPhase === 'free') {
       return {
+        roomPhase: 'free',
         mode: 'free',
         effectiveMode: 'free',
         phase: 'idle',
         roundNum: 0,
+        stageIndex: 0,
+        stageCount: 0,
+        questionIndex: 0,
+        questionCount: 0,
         showRound: 0,
         showNumber: 1,
         isFinale: false,
@@ -416,41 +731,257 @@
         timeLeft: 0,
         progress: 0,
         turntableAngle: 0,
-        roundSeed: 0
+        roundSeed: 0,
+        roundKey: 'free',
+        waitingForHostNext: false
       };
     }
-    var epochMs = Number(modeState && modeState.epochMs) || 0;
-    var baseSeed = (Number(modeState && modeState.seed) >>> 0) || 12345;
-    var elapsed = Math.max(0, (syncedNowMs - epochMs) / 1000);
 
-    // Deterministic escalating timeline: rounds 0..3 ramp up faster each round, round 4+ runs at max tier speed
+    var hasStages = Array.isArray(ms.stages) && ms.stages.length > 0;
+    var seq = Number(ms.seq) || 1;
+    var baseSeed = (Number(ms.seed) >>> 0) || 12345;
+
+    // Classroom stage-locked workflow (lobby / playing / between / done)
+    if (hasStages || roomPhase === 'lobby' || roomPhase === 'between' || roomPhase === 'done' || ms.quizSnapshot) {
+      var stages = resolveStagesForModeState(ms);
+      var stageCount = stages.length;
+      var stageIndex = Math.max(0, Math.min(stageCount - 1, Math.floor(Number(ms.stageIndex) || 0)));
+      var activeStage = stages[stageIndex] || stages[0];
+      var lockedMode = activeStage.mode;
+      var totalQ = getStageQuestionCount(ms, stageIndex);
+      var settings = normalizeWorldSettings(ms.settings);
+
+      if (roomPhase === 'lobby') {
+        return {
+          roomPhase: 'lobby',
+          mode: lockedMode,
+          effectiveMode: lockedMode,
+          phase: 'lobby',
+          roundNum: 0,
+          stageIndex: 0,
+          stageCount: stageCount,
+          questionIndex: 0,
+          questionCount: totalQ,
+          showRound: 1,
+          showNumber: 1,
+          isFinale: false,
+          escalation: ESCALATION_TIERS[0],
+          timeLeft: 0,
+          progress: 0,
+          turntableAngle: 0,
+          roundSeed: 0,
+          roundKey: 'lobby',
+          waitingForHostNext: false
+        };
+      }
+
+      if (roomPhase === 'between') {
+        var nextStage = stages[stageIndex + 1] || null;
+        return {
+          roomPhase: 'between',
+          mode: lockedMode,
+          effectiveMode: lockedMode,
+          nextStageMode: nextStage ? nextStage.mode : null,
+          phase: 'between',
+          roundNum: totalQ,
+          stageIndex: stageIndex,
+          stageCount: stageCount,
+          questionIndex: totalQ,
+          questionCount: totalQ,
+          showRound: stageIndex + 1,
+          showNumber: 1,
+          isFinale: false,
+          escalation: ESCALATION_TIERS[0],
+          timeLeft: 0,
+          progress: 0,
+          turntableAngle: 0,
+          roundSeed: 0,
+          roundKey: seq + '_between_' + stageIndex,
+          waitingForHostNext: true
+        };
+      }
+
+      if (roomPhase === 'done') {
+        return {
+          roomPhase: 'done',
+          mode: lockedMode,
+          effectiveMode: lockedMode,
+          phase: 'done',
+          roundNum: totalQ,
+          stageIndex: stageIndex,
+          stageCount: stageCount,
+          questionIndex: totalQ,
+          questionCount: totalQ,
+          showRound: stageCount,
+          showNumber: 1,
+          isFinale: false,
+          escalation: ESCALATION_TIERS[0],
+          timeLeft: 0,
+          progress: 0,
+          turntableAngle: 0,
+          roundSeed: 0,
+          roundKey: seq + '_done',
+          waitingForHostNext: false
+        };
+      }
+
+      // Active locked stage: roomPhase === 'playing'
+      var mCfg = MODE_CONFIG[lockedMode] || MODE_CONFIG.tiles;
+      var baseRoundSec = settings.roundSec > 0 ? settings.roundSec : mCfg.roundSec;
+      var baseRevealSec = settings.revealSec > 0 ? settings.revealSec : mCfg.revealSec;
+
+      if (!settings.autoAdvance) {
+        var manualQ = Math.max(0, Math.min(Math.max(0, totalQ - 1), Math.floor(Number(ms.questionIndex) || 0)));
+        var mEsc = settings.escalate ? computeEscalation(manualQ) : ESCALATION_TIERS[0];
+        var mRoundSec = settings.escalate ? Math.max(4.5, Number((baseRoundSec * mEsc.timerFactor).toFixed(2))) : baseRoundSec;
+        var qEpoch = Number(ms.questionEpochMs) || Number(ms.epochMs) || 0;
+        var qElapsed = Math.max(0, (syncedNowMs - qEpoch) / 1000);
+        var mPhase = qElapsed < mRoundSec ? 'countdown' : 'reveal';
+        var mTimeLeft = mPhase === 'countdown' ? (mRoundSec - qElapsed) : 0;
+        var mProg = mPhase === 'countdown' ? Math.max(0, Math.min(1, 1 - qElapsed / mRoundSec)) : 0;
+        var mRoundSeed = hashSeed(baseSeed + ':s' + stageIndex + ':q' + manualQ);
+        var mTurnAngle = (qElapsed * ARENA_METRICS.turntableOmega * mEsc.speedMult) % (Math.PI * 2);
+        return {
+          roomPhase: 'playing',
+          mode: lockedMode,
+          effectiveMode: lockedMode,
+          phase: mPhase,
+          roundNum: manualQ,
+          stageIndex: stageIndex,
+          stageCount: stageCount,
+          questionIndex: manualQ,
+          questionCount: totalQ,
+          showRound: stageIndex + 1,
+          showNumber: 1,
+          isFinale: stageCount > 1 && stageIndex === stageCount - 1,
+          escalation: mEsc,
+          timeLeft: mTimeLeft,
+          progress: mProg,
+          roundElapsedSec: qElapsed,
+          turntableAngle: mTurnAngle,
+          roundSeed: mRoundSeed,
+          roundKey: seq + '_s' + stageIndex + '_q' + manualQ,
+          waitingForHostNext: mPhase === 'reveal'
+        };
+      }
+
+      // Auto-advance within the locked stage (never changes mode mid-stage!)
+      var stageEpoch = Number(ms.epochMs) || 0;
+      var stageElapsed = Math.max(0, (syncedNowMs - stageEpoch) / 1000);
+      var qCursor = 0;
+      var tCursor = 0;
+      var found = false;
+      var activeEsc = ESCALATION_TIERS[0];
+      var activeRDur = baseRoundSec;
+
+      for (var q = 0; q < totalQ; q++) {
+        var qEsc = settings.escalate ? computeEscalation(q) : ESCALATION_TIERS[0];
+        var rDur = settings.escalate ? Math.max(4.5, Number((baseRoundSec * qEsc.timerFactor).toFixed(2))) : baseRoundSec;
+        var cDur = rDur + baseRevealSec;
+        if (stageElapsed < tCursor + cDur) {
+          qCursor = q;
+          activeEsc = qEsc;
+          activeRDur = rDur;
+          found = true;
+          break;
+        }
+        tCursor += cDur;
+      }
+
+      if (!found) {
+        var endedAgo = Math.max(0, stageElapsed - tCursor);
+        var hasMoreStages = stageIndex + 1 < stageCount;
+        var nextPhase = hasMoreStages ? 'between' : 'done';
+        return {
+          roomPhase: nextPhase,
+          mode: lockedMode,
+          effectiveMode: lockedMode,
+          nextStageMode: hasMoreStages ? stages[stageIndex + 1].mode : null,
+          phase: nextPhase,
+          roundNum: totalQ,
+          stageIndex: stageIndex,
+          stageCount: stageCount,
+          questionIndex: totalQ,
+          questionCount: totalQ,
+          lastQuestionIndex: Math.max(0, totalQ - 1),
+          lastRoundKey: seq + '_s' + stageIndex + '_q' + Math.max(0, totalQ - 1),
+          endedAgoSec: endedAgo,
+          showRound: stageIndex + 1,
+          showNumber: 1,
+          isFinale: false,
+          escalation: ESCALATION_TIERS[0],
+          timeLeft: 0,
+          progress: 0,
+          roundElapsedSec: endedAgo,
+          turntableAngle: 0,
+          roundSeed: 0,
+          roundKey: hasMoreStages ? (seq + '_between_' + stageIndex) : (seq + '_done'),
+          waitingForHostNext: hasMoreStages
+        };
+      }
+
+      var inCycle = Math.max(0, stageElapsed - tCursor);
+      var cycleSec = activeRDur + baseRevealSec;
+      var rPhase = inCycle < activeRDur ? 'countdown' : 'reveal';
+      var rTimeLeft = rPhase === 'countdown' ? (activeRDur - inCycle) : (cycleSec - inCycle);
+      var rProgress = rPhase === 'countdown' ? Math.max(0, Math.min(1, 1 - inCycle / activeRDur)) : 0;
+      var sRoundSeed = hashSeed(baseSeed + ':s' + stageIndex + ':q' + qCursor);
+      var sTurnAngle = (stageElapsed * ARENA_METRICS.turntableOmega * activeEsc.speedMult) % (Math.PI * 2);
+
+      return {
+        roomPhase: 'playing',
+        mode: lockedMode,
+        effectiveMode: lockedMode,
+        phase: rPhase,
+        roundNum: qCursor,
+        stageIndex: stageIndex,
+        stageCount: stageCount,
+        questionIndex: qCursor,
+        questionCount: totalQ,
+        showRound: stageIndex + 1,
+        showNumber: 1,
+        isFinale: stageCount > 1 && stageIndex === stageCount - 1,
+        escalation: activeEsc,
+        timeLeft: rTimeLeft,
+        progress: rProgress,
+        roundElapsedSec: inCycle,
+        turntableAngle: sTurnAngle,
+        roundSeed: sRoundSeed,
+        roundKey: seq + '_s' + stageIndex + '_q' + qCursor,
+        waitingForHostNext: false
+      };
+    }
+
+    // Legacy continuous mode compatibility (for older direct unit calls without stages)
+    var cfg = MODE_CONFIG[mode];
+    var epochMs = Number(ms.epochMs) || 0;
+    var elapsed = Math.max(0, (syncedNowMs - epochMs) / 1000);
     var roundNum = 0;
-    var tCursor = 0;
+    var tCur = 0;
     var maxRamp = ESCALATION_TIERS.length - 1;
     while (roundNum < maxRamp) {
       var escLoop = ESCALATION_TIERS[roundNum];
-      var rDur = Math.max(4.5, Number((cfg.roundSec * escLoop.timerFactor).toFixed(2)));
-      var cDur = rDur + cfg.revealSec;
-      if (elapsed < tCursor + cDur) break;
-      tCursor += cDur;
+      var legRDur = Math.max(4.5, Number((cfg.roundSec * escLoop.timerFactor).toFixed(2)));
+      var legCDur = legRDur + cfg.revealSec;
+      if (elapsed < tCur + legCDur) break;
+      tCur += legCDur;
       roundNum++;
     }
     if (roundNum >= maxRamp) {
       var maxEsc = ESCALATION_TIERS[maxRamp];
       var maxRDur = Math.max(4.5, Number((cfg.roundSec * maxEsc.timerFactor).toFixed(2)));
       var maxCDur = maxRDur + cfg.revealSec;
-      var extraRounds = Math.floor((elapsed - tCursor) / maxCDur);
+      var extraRounds = Math.floor((elapsed - tCur) / maxCDur);
       roundNum += extraRounds;
-      tCursor += extraRounds * maxCDur;
+      tCur += extraRounds * maxCDur;
     }
-
     var esc = computeEscalation(roundNum);
     var activeRoundSec = Math.max(4.5, Number((cfg.roundSec * esc.timerFactor).toFixed(2)));
-    var cycleSec = activeRoundSec + cfg.revealSec;
-    var inCycle = Math.max(0, elapsed - tCursor);
-    var phase = inCycle < activeRoundSec ? 'countdown' : 'reveal';
-    var timeLeft = phase === 'countdown' ? (activeRoundSec - inCycle) : (cycleSec - inCycle);
-    var progress = phase === 'countdown' ? Math.max(0, Math.min(1, 1 - inCycle / activeRoundSec)) : 0;
+    var legCycleSec = activeRoundSec + cfg.revealSec;
+    var legInCycle = Math.max(0, elapsed - tCur);
+    var phase = legInCycle < activeRoundSec ? 'countdown' : 'reveal';
+    var timeLeft = phase === 'countdown' ? (activeRoundSec - legInCycle) : (legCycleSec - legInCycle);
+    var progress = phase === 'countdown' ? Math.max(0, Math.min(1, 1 - legInCycle / activeRoundSec)) : 0;
     var roundSeed = (baseSeed + Math.imul(roundNum + 1, 2654435761)) >>> 0;
     var showRound = (roundNum % 5) + 1;
     var showNumber = Math.floor(roundNum / 5) + 1;
@@ -459,18 +990,26 @@
     var turntableAngle = (elapsed * ARENA_METRICS.turntableOmega * esc.speedMult) % (Math.PI * 2);
 
     return {
+      roomPhase: 'playing',
       mode: mode,
       effectiveMode: effectiveMode,
       phase: phase,
       roundNum: roundNum,
+      stageIndex: 0,
+      stageCount: 1,
+      questionIndex: roundNum,
+      questionCount: 0,
       showRound: showRound,
       showNumber: showNumber,
       isFinale: isFinale,
       escalation: esc,
       timeLeft: timeLeft,
       progress: progress,
+      roundElapsedSec: legInCycle,
       turntableAngle: turntableAngle,
-      roundSeed: roundSeed
+      roundSeed: roundSeed,
+      roundKey: seq + '_' + mode + '_' + roundNum,
+      waitingForHostNext: false
     };
   }
 
@@ -484,17 +1023,18 @@
         var aOnly = items.filter(function (it) { return it.level === 'advanced'; });
         return aOnly.length ? aOnly : items;
       }
-      return items; // Tiers 2 & 3 blend basic + advanced progressively
+      return items;
     }
     if (levelOrTier === 'advanced') return items;
     var basicOnly = items.filter(function (it) { return it.level === 'basic'; });
     return basicOnly.length ? basicOnly : items;
   }
 
-  function generateRoundChallenge(effectiveMode, topic, levelOrTier, roundSeed) {
+  function generateRoundChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts) {
     var rng = createSeededRng(roundSeed || 1);
     var normTopic = TOPIC_META[topic] ? topic : 'mixed';
     var diffArg = (typeof levelOrTier === 'number') ? levelOrTier : (LEVEL_META[levelOrTier] ? levelOrTier : 1);
+    var shuffleOpt = !(opts && opts.shuffleOptions === false);
 
     if (effectiveMode === 'piano') {
       var pPool = filterByDifficulty(PIANO_QUESTIONS, diffArg);
@@ -508,6 +1048,7 @@
         ans: keyDef.label,
         targetKeyId: keyDef.id,
         options: PIANO_STAGE_KEYS.map(function (k) { return k.label; }),
+        correctIndex: PIANO_STAGE_KEYS.findIndex(function (k) { return k.id === keyDef.id; }),
         clef: pq.clef || null,
         staffStep: typeof pq.staffStep === 'number' ? pq.staffStep : null,
         acc: pq.acc || '',
@@ -523,7 +1064,8 @@
       var rawOrbs = [];
       ch.targets.slice(0, 7).forEach(function (t) { rawOrbs.push({ label: t, good: true }); });
       ch.decoys.slice(0, 7).forEach(function (d) { rawOrbs.push({ label: d, good: false }); });
-      var shuffledOrbs = shuffleWithRng(rawOrbs, rng).map(function (item, idx) {
+      var orderedOrbs = shuffleOpt ? shuffleWithRng(rawOrbs, rng) : rawOrbs;
+      var shuffledOrbs = orderedOrbs.map(function (item, idx) {
         var ring = idx < 7 ? 0 : 1;
         var posInRing = idx < 7 ? idx : (idx - 7);
         var ang = (posInRing / 7) * Math.PI * 2 + ring * 0.45 + (rng() - 0.5) * 0.18;
@@ -568,7 +1110,7 @@
       : 9;
     var chosen = [q.ans].concat(distractors.slice(0, optionCount - 1));
     while (chosen.length < optionCount) chosen.push('♪');
-    var options = shuffleWithRng(chosen, rng);
+    var options = shuffleOpt ? shuffleWithRng(chosen, rng) : chosen.slice();
 
     return {
       mode: effectiveMode,
@@ -577,6 +1119,7 @@
       sub: MODE_CONFIG[effectiveMode] ? MODE_CONFIG[effectiveMode].sub : '',
       ans: q.ans,
       options: options,
+      correctIndex: options.indexOf(q.ans),
       clef: q.clef || null,
       staffStep: typeof q.staffStep === 'number' ? q.staffStep : null,
       acc: q.acc || '',
@@ -584,6 +1127,131 @@
       seq: q.seq || null,
       audio: q.audio || null
     };
+  }
+
+  function resolveSnapshotChallenge(item, effectiveMode, roundSeed, shuffleOptions, quizTitle) {
+    var rng = createSeededRng(roundSeed || 1);
+    var doShuffle = shuffleOptions !== false;
+    var modeCfg = MODE_CONFIG[effectiveMode] || MODE_CONFIG.tiles;
+    var badgeText = (modeCfg.short || effectiveMode) + (quizTitle ? (' · ' + quizTitle) : ' · 自訂題庫');
+
+    if (effectiveMode === 'piano') {
+      var keyId = normalizePianoKeyId(item.ans);
+      var keyDef = PIANO_STAGE_KEYS.find(function (k) { return k.id === keyId; }) || PIANO_STAGE_KEYS[0];
+      return {
+        mode: 'piano',
+        itemId: item.id,
+        badge: badgeText,
+        title: item.title,
+        sub: modeCfg.sub,
+        ans: keyDef.label,
+        targetKeyId: keyDef.id,
+        options: PIANO_STAGE_KEYS.map(function (k) { return k.label; }),
+        correctIndex: PIANO_STAGE_KEYS.findIndex(function (k) { return k.id === keyDef.id; }),
+        clef: item.clef || null,
+        staffStep: typeof item.staffStep === 'number' ? item.staffStep : null,
+        acc: item.acc || '',
+        keySig: item.keySig || '',
+        duration: item.duration || '',
+        chord: item.chord || null,
+        seq: item.seq || null,
+        audio: item.audio || null
+      };
+    }
+
+    if (effectiveMode === 'crown') {
+      var tList = (Array.isArray(item.targets) && item.targets.length) ? item.targets : [item.ans];
+      var dList = (Array.isArray(item.decoys) && item.decoys.length)
+        ? item.decoys
+        : item.options.filter(function (o) { return o !== item.ans; });
+      if (!dList.length) dList = ['干擾項'];
+      var rawOrbs = [];
+      for (var ti = 0; ti < 7; ti++) rawOrbs.push({ label: tList[ti % tList.length], good: true });
+      for (var di = 0; di < 7; di++) rawOrbs.push({ label: dList[di % dList.length], good: false });
+      var ordered = doShuffle ? shuffleWithRng(rawOrbs, rng) : rawOrbs;
+      var orbs = ordered.map(function (entry, idx) {
+        var ring = idx < 7 ? 0 : 1;
+        var posInRing = idx < 7 ? idx : (idx - 7);
+        var ang = (posInRing / 7) * Math.PI * 2 + ring * 0.45 + (rng() - 0.5) * 0.18;
+        var rad = ring === 0 ? 11.4 : 17.6;
+        return {
+          label: entry.label,
+          good: entry.good,
+          freq: labelToFreq(entry.label, idx),
+          x: Number((Math.cos(ang) * rad).toFixed(2)),
+          z: Number((Math.sin(ang) * rad).toFixed(2))
+        };
+      });
+      return {
+        mode: 'crown',
+        itemId: item.id,
+        badge: badgeText,
+        title: item.title,
+        sub: modeCfg.sub,
+        ans: item.ans,
+        orbs: orbs,
+        clef: item.clef || null,
+        staffStep: typeof item.staffStep === 'number' ? item.staffStep : null,
+        acc: item.acc || '',
+        keySig: item.keySig || '',
+        duration: item.duration || '',
+        chord: item.chord || null,
+        seq: item.seq || null,
+        audio: item.audio || null
+      };
+    }
+
+    var isFour = (effectiveMode === 'gates' || effectiveMode === 'freeze' || effectiveMode === 'turntable');
+    var maxOpts = isFour ? 4 : 9;
+    var baseOpts = Array.isArray(item.options) ? item.options.slice(0, maxOpts) : [item.ans];
+    if (baseOpts.indexOf(item.ans) === -1) {
+      if (baseOpts.length >= maxOpts) baseOpts[maxOpts - 1] = item.ans;
+      else baseOpts.push(item.ans);
+    }
+    if (isFour) {
+      while (baseOpts.length < 4) baseOpts.push('♪');
+    }
+    var finalOpts = doShuffle ? shuffleWithRng(baseOpts, rng) : baseOpts.slice();
+    return {
+      mode: effectiveMode,
+      itemId: item.id,
+      badge: badgeText,
+      title: item.title,
+      sub: modeCfg.sub,
+      ans: item.ans,
+      options: finalOpts,
+      correctIndex: finalOpts.indexOf(item.ans),
+      clef: item.clef || null,
+      staffStep: typeof item.staffStep === 'number' ? item.staffStep : null,
+      acc: item.acc || '',
+      keySig: item.keySig || '',
+      duration: item.duration || '',
+      chord: item.chord || null,
+      seq: item.seq || null,
+      audio: item.audio || null
+    };
+  }
+
+  function resolveSyncedChallenge(modeState, roundInfo) {
+    if (!roundInfo || roundInfo.roomPhase === 'lobby' || roundInfo.roomPhase === 'between' || roundInfo.roomPhase === 'done' || roundInfo.effectiveMode === 'free') {
+      return null;
+    }
+    var ms = modeState || {};
+    var settings = normalizeWorldSettings(ms.settings);
+    var snap = ms.quizSnapshot;
+    if (snap && Array.isArray(snap.items) && snap.items.length > 0) {
+      var order = getStageQuestionOrder(ms, roundInfo.stageIndex || 0);
+      var qIdx = Math.max(0, Math.floor(Number(roundInfo.questionIndex) || 0));
+      var targetId = order && order.length ? order[qIdx % order.length] : snap.items[0].id;
+      var item = snap.items.find(function (it) { return it.id === targetId; }) || snap.items[0];
+      return resolveSnapshotChallenge(item, roundInfo.effectiveMode, roundInfo.roundSeed, settings.shuffleOptions, snap.title || '');
+    }
+    var diffArg = settings.escalate
+      ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
+      : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
+    return generateRoundChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
+      shuffleOptions: settings.shuffleOptions
+    });
   }
 
   function checkSweeperCollision(px, pz, py, sw, playerRadius, barRadius) {
@@ -612,6 +1280,8 @@
 
   return {
     ARENA_METRICS: ARENA_METRICS,
+    SCORED_MODES: SCORED_MODES,
+    DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     ESCALATION_TIERS: ESCALATION_TIERS,
     PIANO_STAGE_KEYS: PIANO_STAGE_KEYS,
     MIX_ROTATION: MIX_ROTATION,
@@ -626,12 +1296,23 @@
     shuffleWithRng: shuffleWithRng,
     shortestAngleDiff: shortestAngleDiff,
     labelToFreq: labelToFreq,
+    sanitizeQuizText: sanitizeQuizText,
+    normalizePianoKeyId: normalizePianoKeyId,
+    staffStepToVexKey: staffStepToVexKey,
+    normalizeWorldSettings: normalizeWorldSettings,
+    normalizeWorldQuiz: normalizeWorldQuiz,
+    buildMixPresetStages: buildMixPresetStages,
+    resolveStagesForModeState: resolveStagesForModeState,
+    getStageQuestionOrder: getStageQuestionOrder,
+    getStageQuestionCount: getStageQuestionCount,
     computeSpawnSlot: computeSpawnSlot,
     computeTurntableState: computeTurntableState,
     computeEscalation: computeEscalation,
     generateBotRoster: generateBotRoster,
     computeSyncedRound: computeSyncedRound,
     generateRoundChallenge: generateRoundChallenge,
+    resolveSnapshotChallenge: resolveSnapshotChallenge,
+    resolveSyncedChallenge: resolveSyncedChallenge,
     checkSweeperCollision: checkSweeperCollision
   };
 });

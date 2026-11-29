@@ -29,3 +29,30 @@ CREATE TABLE IF NOT EXISTS world_players (
 );
 
 CREATE INDEX IF NOT EXISTS idx_world_players_room ON world_players (room_code);
+
+CREATE TABLE IF NOT EXISTS world_quizzes (
+  id TEXT PRIMARY KEY,
+  school_id TEXT NOT NULL,
+  teacher_sub TEXT NOT NULL,
+  title TEXT NOT NULL,
+  brief TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  items TEXT NOT NULL,
+  stages TEXT NOT NULL DEFAULT '[]',
+  settings TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_world_quizzes_owner ON world_quizzes (school_id, teacher_sub);
+
+CREATE TABLE IF NOT EXISTS world_quiz_tokens (
+  id TEXT PRIMARY KEY,
+  school_id TEXT NOT NULL,
+  teacher_sub TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_world_quiz_tokens_owner ON world_quiz_tokens (school_id, teacher_sub);

@@ -10,7 +10,10 @@ import worker, {
   WORLD_RECONNECT_GRACE_MS,
   WORLD_ROOM_IDLE_TTL_MS,
   computeWorldRound,
+  normalizeWorldQuiz,
+  normalizeWorldSettings,
   resolveWorldChallenge,
+  resolveWorldChallengeForRoom,
   signSessionToken
 } from '../cloudflare/noteschallenge-auth/worker.js';
 
@@ -32,6 +35,8 @@ function createSharedWorldD1(opts = {}) {
   const roster = new Map();
   const worldRooms = new Map();
   const worldPlayers = new Map(); // key: `${room_code}::${player_id}`
+  const worldQuizzes = new Map();
+  const worldQuizTokens = new Map();
   const schoolDomains = [];
   const stats = {
     roomCasConflicts: 0,
@@ -50,6 +55,8 @@ function createSharedWorldD1(opts = {}) {
     roster,
     worldRooms,
     worldPlayers,
+    worldQuizzes,
+    worldQuizTokens,
     schoolDomains,
     stats,
     prepare(sql) {
@@ -216,6 +223,144 @@ function createSharedWorldD1(opts = {}) {
           };
         }
       }
+      if (compact.includes('world_quizzes')) {
+        if (compact.startsWith('SELECT') && compact.includes('WHERE school_id = ? AND teacher_sub = ?')) {
+          return {
+            bind(school_id, teacher_sub) {
+              return {
+                async all() {
+                  const results = [];
+                  for (const row of worldQuizzes.values()) {
+                    if (row.school_id === school_id && row.teacher_sub === teacher_sub) results.push(Object.assign({}, row));
+                  }
+                  return { results };
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('SELECT') && compact.includes('WHERE id = ?')) {
+          return {
+            bind(id) {
+              return {
+                async first() {
+                  const row = worldQuizzes.get(id);
+                  return row ? Object.assign({}, row) : null;
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('INSERT')) {
+          return {
+            bind(id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at) {
+              return {
+                async run() {
+                  worldQuizzes.set(id, { id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at });
+                  return { success: true, meta: { changes: 1 } };
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('UPDATE')) {
+          return {
+            bind(title, brief, status, items, stages, settings, updated_at, id, school_id, teacher_sub) {
+              return {
+                async run() {
+                  const cur = worldQuizzes.get(id);
+                  if (!cur || cur.school_id !== school_id || cur.teacher_sub !== teacher_sub) return { success: true, meta: { changes: 0 } };
+                  worldQuizzes.set(id, { id, school_id, teacher_sub, title, brief, status, items, stages, settings, updated_at });
+                  return { success: true, meta: { changes: 1 } };
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('DELETE')) {
+          return {
+            bind(id, school_id, teacher_sub) {
+              return {
+                async run() {
+                  const cur = worldQuizzes.get(id);
+                  if (!cur || cur.school_id !== school_id || cur.teacher_sub !== teacher_sub) return { success: true, meta: { changes: 0 } };
+                  worldQuizzes.delete(id);
+                  return { success: true, meta: { changes: 1 } };
+                }
+              };
+            }
+          };
+        }
+      }
+      if (compact.includes('world_quiz_tokens')) {
+        if (compact.startsWith('SELECT') && compact.includes('WHERE token_hash = ?')) {
+          return {
+            bind(token_hash) {
+              return {
+                async first() {
+                  for (const row of worldQuizTokens.values()) {
+                    if (row.token_hash === token_hash) return Object.assign({}, row);
+                  }
+                  return null;
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('SELECT') && compact.includes('WHERE id = ?')) {
+          return {
+            bind(id) {
+              return {
+                async first() {
+                  const row = worldQuizTokens.get(id);
+                  return row ? Object.assign({}, row) : null;
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('SELECT') && compact.includes('WHERE school_id = ? AND teacher_sub = ?')) {
+          return {
+            bind(school_id, teacher_sub) {
+              return {
+                async all() {
+                  const results = [];
+                  for (const row of worldQuizTokens.values()) {
+                    if (row.school_id === school_id && row.teacher_sub === teacher_sub) results.push(Object.assign({}, row));
+                  }
+                  return { results };
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('INSERT')) {
+          return {
+            bind(id, school_id, teacher_sub, label, token_hash, created_at) {
+              return {
+                async run() {
+                  worldQuizTokens.set(id, { id, school_id, teacher_sub, label, token_hash, created_at, revoked_at: null });
+                  return { success: true, meta: { changes: 1 } };
+                }
+              };
+            }
+          };
+        }
+        if (compact.startsWith('UPDATE')) {
+          return {
+            bind(revoked_at, id, school_id, teacher_sub) {
+              return {
+                async run() {
+                  const cur = worldQuizTokens.get(id);
+                  if (!cur || cur.school_id !== school_id || cur.teacher_sub !== teacher_sub) return { success: true, meta: { changes: 0 } };
+                  cur.revoked_at = revoked_at;
+                  return { success: true, meta: { changes: 1 } };
+                }
+              };
+            }
+          };
+        }
+      }
       throw new Error('unexpected world sql: ' + compact);
     }
   };
@@ -366,10 +511,27 @@ test('true overlapping concurrency on /world/sync: 8 simultaneous players, same-
   raceRes.forEach((r) => assert.equal(r.status, 200));
   assert.ok(sharedDb.stats.roomInsertConflicts >= 2, 'concurrent room INSERT race should trigger retries');
 
-  // Verify room exists and extract deterministic round challenge
-  const seedInfo = raceRes[0].data.modeState;
-  const rInfo = raceRes[0].data.roundInfo;
-  const ch = resolveWorldChallenge(rInfo.effectiveMode, seedInfo.topic, rInfo.escalation.tier, rInfo.roundSeed);
+  // Verify room starts in lobby (does NOT auto-score before host starts!), then host starts turntable show
+  assert.equal(raceRes[0].data.modeState.phase, 'lobby', 'fresh room starts in lobby phase');
+  assert.equal(raceRes[0].data.roundInfo.roomPhase, 'lobby');
+  const hostActor = raceRes.find((r) => r.data.self.isHost);
+  const hostId = hostActor.data.self.id;
+  const hostNum = hostId.split('_').pop();
+  const startedRace = await post(isolateA, '/world/host', {
+    room: 'RACE99',
+    id: hostId,
+    clientKey: `key_race_player_000${hostNum}`,
+    action: 'start_show',
+    mode: 'turntable',
+    topic: 'rhythm',
+    seed: 7777,
+    settings: { roundSec: 9.0, revealSec: 2.8, escalate: false, autoAdvance: true }
+  });
+  assert.equal(startedRace.status, 200);
+  const seedInfo = startedRace.data.modeState;
+  const rInfo = startedRace.data.roundInfo;
+  assert.equal(rInfo.roomPhase, 'playing');
+  const ch = resolveWorldChallengeForRoom(seedInfo, rInfo);
 
   // 2) 8 overlapping players syncing concurrently with forced SELECT-before-UPDATE barrier
   isolateA.NOW = baseNow + 600;
@@ -415,11 +577,11 @@ test('true overlapping concurrency on /world/sync: 8 simultaneous players, same-
   }
 
   // 3) Same player fires 2 truly overlapping requests that both read the SAME version before either writes
-  // Advance to round 1 so a new roundKey is active
+  // Advance to question 1 (past 9.0s + 2.8s = 11.8s) so a new roundKey is active
   isolateA.NOW = baseNow + 13000;
   isolateB.NOW = baseNow + 13000;
   const r1Info = computeWorldRound(seedInfo, isolateA.NOW);
-  const ch1 = resolveWorldChallenge(r1Info.effectiveMode, seedInfo.topic, r1Info.escalation.tier, r1Info.roundSeed);
+  const ch1 = resolveWorldChallengeForRoom(seedInfo, r1Info);
 
   let hitCount = 0;
   const twoBarrier = createBarrier(2);
@@ -532,15 +694,15 @@ test('/world/sync enforces server-authoritative scoring, teacher classroom auth 
   }, s1Tok);
   assert.equal(badSwitch.status, 403);
 
-  // Teacher switches to piano; test server-authoritative scoring (forged points rejected, real targetKeyId accepted)
+  // Teacher configures piano & starts show; test server-authoritative scoring (forged points rejected, real targetKeyId accepted)
   envA.NOW = baseNow + 1000;
   envB.NOW = baseNow + 1000;
   const switched = await post(envA, '/world/host', {
-    room: 'CLASS50', action: 'switch_mode', modeState: { mode: 'piano', topic: 'notes', seed: 5678 }
+    room: 'CLASS50', action: 'start_show', mode: 'piano', topic: 'notes', seed: 5678
   }, teacherTok);
   assert.equal(switched.status, 200);
   const rKey0 = switched.data.roundInfo.roundKey;
-  const pianoCh = resolveWorldChallenge('piano', 'notes', switched.data.roundInfo.escalation.tier, switched.data.roundInfo.roundSeed);
+  const pianoCh = resolveWorldChallengeForRoom(switched.data.modeState, switched.data.roundInfo);
 
   // Forged client points with wrong keyId scores 0 (Wait: wrong claim records awardedRounds[rKey0]=0, so test on s2 first or test wrong on s2 and right on s1)
   envB.NOW = baseNow + 2000;
@@ -634,6 +796,8 @@ test('world-3d.html and shiba-slide-3d.html inline scripts parse cleanly, Sprite
   for (const file of ['world-3d.html', 'www/world-3d.html']) {
     const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
     assert.match(html, /<script src="world-3d-logic\.js"><\/script>/);
+    assert.match(html, /vexflow@5\.0\.0/, `${file} must load VexFlow for professional notation rendering`);
+    assert.doesNotMatch(html, /<canvas id="staffCanvas"/, `${file} must use VexFlow SVG container, not hand-drawn staff canvas`);
     assert.doesNotMatch(html, /\bid="modalLevelGrid"/, `${file} should not include manual difficulty selector`);
     assert.equal(html.includes('submitScoreToGAS'), false, `${file} must not upload to Google Sheet`);
     assert.equal(html.includes('AbilityRadar'), false, `${file} must not write to ability radar`);
@@ -730,4 +894,381 @@ test('/world/sync player-to-player bonk validates distance, delivers one-time kn
   assert.equal(bDive.data.self.bonk.kind, 'dive');
   assert.ok(bDive.data.self.bonk.vx >= 15.5, 'dive tackle applies stronger knockback');
 });
+
+test('world quiz validation, sanitization, per-mode option rules, and VexFlow staffStepToVexKey parity', () => {
+  // VexFlow key mapping accuracy across all 4 clefs
+  const cloneVm = (v) => JSON.parse(JSON.stringify(v));
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('treble', -2, '')), { clef: 'treble', key: 'c/4', baseKey: 'c/4', acc: '' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('treble', 1, '#')), { clef: 'treble', key: 'f#/4', baseKey: 'f/4', acc: '#' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('treble', 4, 'b')), { clef: 'treble', key: 'bb/4', baseKey: 'b/4', acc: 'b' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('bass', 3, '')), { clef: 'bass', key: 'c/3', baseKey: 'c/3', acc: '' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('bass', 10, '')), { clef: 'bass', key: 'c/4', baseKey: 'c/4', acc: '' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('alto', 4, '')), { clef: 'alto', key: 'c/4', baseKey: 'c/4', acc: '' });
+  assert.deepEqual(cloneVm(Logic.staffStepToVexKey('tenor', 6, '')), { clef: 'tenor', key: 'c/4', baseKey: 'c/4', acc: '' });
+
+  // HTML / script sanitization & length limits
+  const dirty = {
+    title: '<b>初一視譜</b><script>alert(1)</script>',
+    brief: '練中央 C <img src=x onerror=alert(1)>',
+    status: 'ready',
+    stages: [{ mode: 'gates', questionIds: ['q1'] }],
+    items: [{
+      id: 'q1',
+      title: '<i>哪個是</i>中央 C？<script>bad()</script>',
+      options: ['<b>C4</b>', 'D4', 'E4', 'F4'],
+      ans: 'C4',
+      clef: 'treble',
+      staffStep: -2,
+      audio: [261.63]
+    }]
+  };
+  const clientNorm = Logic.normalizeWorldQuiz(dirty);
+  const serverNorm = normalizeWorldQuiz(dirty);
+  assert.equal(clientNorm.ok, true);
+  assert.equal(serverNorm.ok, true);
+  assert.equal(serverNorm.quiz.title, '初一視譜');
+  assert.equal(serverNorm.quiz.items[0].title, '哪個是中央 C？');
+  assert.equal(serverNorm.quiz.items[0].options[0], 'C4');
+  assert.deepEqual(JSON.parse(JSON.stringify(clientNorm.quiz)), serverNorm.quiz);
+
+  // forceDraft forces draft even if caller passed ready (used for AI scoped tokens)
+  const forced = normalizeWorldQuiz(dirty, { forceDraft: true });
+  assert.equal(forced.ok, true);
+  assert.equal(forced.quiz.status, 'draft');
+
+  // Default settings: escalate is OFF by default, autoAdvance ON, shuffleOptions ON
+  const defSettings = normalizeWorldSettings({});
+  assert.equal(defSettings.escalate, false);
+  assert.equal(defSettings.autoAdvance, true);
+  assert.equal(defSettings.shuffleOptions, true);
+  assert.equal(defSettings.shuffleQuestions, false);
+
+  // Reject ans not in options
+  assert.equal(normalizeWorldQuiz({
+    title: '錯答案',
+    items: [{ id: 'q1', title: '題目', options: ['C4', 'D4', 'E4', 'F4'], ans: 'G4' }]
+  }).ok, false);
+
+  // Reject gates stage with != 4 options
+  assert.equal(normalizeWorldQuiz({
+    title: '門數量不對',
+    stages: [{ mode: 'gates', questionIds: ['q1'] }],
+    items: [{ id: 'q1', title: '題目', options: ['C4', 'D4', 'E4'], ans: 'C4' }]
+  }).ok, false);
+
+  // Reject > 40 items
+  const tooMany = Array.from({ length: 41 }, (_, i) => ({
+    id: 'q' + (i + 1), title: '題 ' + i, options: ['C4', 'D4', 'E4', 'F4'], ans: 'C4'
+  }));
+  assert.equal(normalizeWorldQuiz({ title: '太多題', items: tooMany }).ok, false);
+});
+
+test('/world/quizzes auth (401/403), school isolation, 100KB limit, and revocable scoped AI tokens', async () => {
+  const sharedDb = createSharedWorldD1();
+  const baseNow = Date.now();
+  sharedDb.schoolDomains.push(
+    { domain: 'schoola.edu.mo', school_id: 'schoolA' },
+    { domain: 'schoolb.edu.mo', school_id: 'schoolB' }
+  );
+  const env = {
+    DB: sharedDb,
+    JWT_SECRET: SECRET,
+    EXTRA_ALLOWED_EMAILS: 'ta1@schoola.edu.mo,ta2@schoola.edu.mo,tb@schoolb.edu.mo',
+    EXTRA_ALLOWED_EMAIL_SCHOOLS: 'ta1@schoola.edu.mo=schoolA,ta2@schoola.edu.mo=schoolA,tb@schoolb.edu.mo=schoolB',
+    NOW: baseNow
+  };
+
+  sharedDb.users.set('ta1', { sub: 'ta1', email: 'ta1@schoola.edu.mo', name: '甲校陳老師', student_name: '甲校陳老師' });
+  sharedDb.users.set('ta2', { sub: 'ta2', email: 'ta2@schoola.edu.mo', name: '甲校李老師', student_name: '甲校李老師' });
+  sharedDb.users.set('tb',  { sub: 'tb',  email: 'tb@schoolb.edu.mo',  name: '乙校張老師', student_name: '乙校張老師' });
+  sharedDb.users.set('sa1', { sub: 'sa1', email: 'sa1@schoola.edu.mo', name: '甲校學生', student_name: '甲校學生' });
+  sharedDb.roster.set('sa1@schoola.edu.mo', { email: 'sa1@schoola.edu.mo', school_id: 'schoolA', grade: '1', class: 'A', student_name: '甲校學生', seat: '1' });
+
+  const ta1Tok = await signSessionToken({ sub: 'ta1', email: 'ta1@schoola.edu.mo' }, SECRET, baseNow);
+  const ta2Tok = await signSessionToken({ sub: 'ta2', email: 'ta2@schoola.edu.mo' }, SECRET, baseNow);
+  const tbTok  = await signSessionToken({ sub: 'tb',  email: 'tb@schoolb.edu.mo' },  SECRET, baseNow);
+  const sa1Tok = await signSessionToken({ sub: 'sa1', email: 'sa1@schoola.edu.mo' }, SECRET, baseNow);
+
+  async function req(method, path, body, token) {
+    const headers = { Origin: 'http://localhost:8080' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await worker.fetch(new Request('https://auth.example.com' + path, {
+      method,
+      headers,
+      body: body !== undefined ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined
+    }), env);
+    return { status: res.status, data: await res.json() };
+  }
+
+  // 1) Unauthenticated -> 401; student -> 403
+  assert.equal((await req('GET', '/world/quizzes')).status, 401);
+  assert.equal((await req('POST', '/world/quizzes', { title: 't', items: [] })).status, 401);
+  assert.equal((await req('GET', '/world/quizzes', undefined, sa1Tok)).status, 403);
+  assert.equal((await req('POST', '/world/quiz-tokens', { label: 'x' }, sa1Tok)).status, 403);
+
+  // 2) Teacher A1 mints scoped AI token
+  const minted = await req('POST', '/world/quiz-tokens', { label: '課堂 AI 助手' }, ta1Tok);
+  assert.equal(minted.status, 200);
+  assert.ok(minted.data.token.startsWith('wqt_'));
+  const aiToken = minted.data.token;
+
+  // 3) AI pushes draft via scoped token — even if AI sets status:'ready', worker forces 'draft'!
+  const aiPush = await req('POST', '/world/quizzes', {
+    title: 'AI 草稿：高音視譜',
+    brief: '中一高音譜號 C4-G4',
+    status: 'ready',
+    stages: [{ mode: 'tiles', questionIds: ['q1', 'q2'] }],
+    items: [
+      { id: 'q1', title: '高音譜號下加一線？', options: ['C4', 'D4', 'E4', 'F4'], ans: 'C4', clef: 'treble', staffStep: -2, audio: [261.63] },
+      { id: 'q2', title: '高音譜號第二線？', options: ['C4', 'D4', 'E4', 'G4'], ans: 'G4', clef: 'treble', staffStep: 2, audio: [392.0] }
+    ]
+  }, aiToken);
+  assert.equal(aiPush.status, 200);
+  assert.equal(aiPush.data.quiz.status, 'draft', 'scoped AI token MUST always save as draft');
+  const qid = aiPush.data.quiz.id;
+
+  // 4) Scoped AI token is FORBIDDEN on /world/host, /world/sync, /world/quiz-tokens, and /live/quizzes
+  assert.equal((await req('POST', '/world/host', { room: 'AIROOM', action: 'start_show', quizId: qid }, aiToken)).status, 403);
+  assert.equal((await req('POST', '/world/sync', { room: 'AIROOM' }, aiToken)).status, 403);
+  assert.equal((await req('GET', '/world/quiz-tokens', undefined, aiToken)).status, 403);
+  assert.equal((await req('GET', '/live/quizzes', undefined, aiToken)).status, 401);
+
+  // 5) School & teacher isolation: TA1 sees it (no emails!), TA2 and TB get empty list + 403 on direct read/edit
+  const listA1 = await req('GET', '/world/quizzes', undefined, ta1Tok);
+  assert.equal(listA1.status, 200);
+  assert.equal(listA1.data.quizzes.length, 1);
+  assert.equal(JSON.stringify(listA1.data).includes('@'), false, 'no email leaked in quiz list');
+
+  assert.equal((await req('GET', '/world/quizzes', undefined, ta2Tok)).data.quizzes.length, 0);
+  assert.equal((await req('GET', '/world/quizzes', undefined, tbTok)).data.quizzes.length, 0);
+  assert.equal((await req('GET', '/world/quizzes/' + qid, undefined, ta2Tok)).status, 403);
+  assert.equal((await req('GET', '/world/quizzes/' + qid, undefined, tbTok)).status, 403);
+  assert.equal((await req('POST', '/world/quizzes', {
+    id: qid, title: '竄改', items: [{ id: 'q1', title: 'x', options: ['A', 'B'], ans: 'A' }]
+  }, tbTok)).status, 403);
+
+  // 6) Oversized JSON (> 100,000 bytes) rejected with 413
+  const hugePayload = JSON.stringify({ title: 'Huge', brief: 'x'.repeat(100500), items: [] });
+  assert.equal((await req('POST', '/world/quizzes', hugePayload, ta1Tok)).status, 413);
+
+  // 7) Revoking AI token blocks further use (401)
+  const revoked = await req('POST', '/world/quiz-tokens/revoke', { id: minted.data.tokenId }, ta1Tok);
+  assert.equal(revoked.status, 200);
+  assert.equal((await req('GET', '/world/quizzes', undefined, aiToken)).status, 401);
+});
+
+test('classroom lobby waiting, draft-block, snapshot-based scoring, reproducible option shuffle, locked mode rejection, manual advance, and multi-stage transitions', async () => {
+  const sharedDb = createSharedWorldD1();
+  const baseNow = Date.now();
+  sharedDb.schoolDomains.push({ domain: 'schoola.edu.mo', school_id: 'schoolA' });
+  const env = {
+    DB: sharedDb,
+    JWT_SECRET: SECRET,
+    EXTRA_ALLOWED_EMAILS: 'teacher@schoola.edu.mo',
+    NOW: baseNow
+  };
+
+  sharedDb.users.set('t1', { sub: 't1', email: 'teacher@schoola.edu.mo', name: '黃老師', student_name: '黃老師' });
+  sharedDb.users.set('s1', { sub: 's1', email: 's1@schoola.edu.mo', name: '學生甲', student_name: '學生甲' });
+  sharedDb.roster.set('s1@schoola.edu.mo', { email: 's1@schoola.edu.mo', school_id: 'schoolA', grade: '1', class: 'A', student_name: '學生甲', seat: '3' });
+
+  const teacherTok = await signSessionToken({ sub: 't1', email: 'teacher@schoola.edu.mo' }, SECRET, baseNow);
+  const studentTok = await signSessionToken({ sub: 's1', email: 's1@schoola.edu.mo' }, SECRET, baseNow);
+
+  async function req(method, path, body, token) {
+    const headers = { Origin: 'http://localhost:8080' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await worker.fetch(new Request('https://auth.example.com' + path, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    }), env);
+    return { status: res.status, data: await res.json() };
+  }
+
+  // 1) Teacher creates a 2-stage custom quiz (Stage 1: tiles [2 questions], Stage 2: gates [1 question]) as DRAFT
+  const created = await req('POST', '/world/quizzes', {
+    title: '中一樂理兩關賽',
+    brief: '先蜂巢認音，再擺錘音門節奏',
+    status: 'draft',
+    stages: [
+      { mode: 'tiles', questionIds: ['q1', 'q2'] },
+      { mode: 'gates', questionIds: ['q3'] }
+    ],
+    items: [
+      { id: 'q1', title: '高音中央 C？', options: ['C4', 'D4', 'E4', 'F4', 'G4'], ans: 'C4', clef: 'treble', staffStep: -2, audio: [261.63] },
+      { id: 'q2', title: '高音第二線？', options: ['E4', 'F4', 'G4', 'A4', 'B4'], ans: 'G4', clef: 'treble', staffStep: 2, audio: [392.0] },
+      { id: 'q3', title: '四分音符幾拍？', options: ['1 拍', '2 拍', '3 拍', '4 拍'], ans: '1 拍' }
+    ]
+  }, teacherTok);
+  assert.equal(created.status, 200);
+  const quizId = created.data.quiz.id;
+
+  // 2) Teacher & student enter room QUIZ01 -> starts in LOBBY (no countdown, no scoring!)
+  const tJoin = await req('POST', '/world/sync', { room: 'QUIZ01', x: 0, z: 0 }, teacherTok);
+  assert.equal(tJoin.status, 200);
+  assert.equal(tJoin.data.modeState.phase, 'lobby');
+  assert.equal(tJoin.data.roundInfo.roomPhase, 'lobby');
+  assert.equal(tJoin.data.self.isTeacher, true);
+
+  const sLobbyClaim = await req('POST', '/world/sync', {
+    room: 'QUIZ01', x: 1, z: 1,
+    roundClaim: { roundKey: 'lobby', optionIndex: 0, answer: 'C4', points: 999 }
+  }, studentTok);
+  assert.equal(sLobbyClaim.status, 200);
+  assert.equal(sLobbyClaim.data.self.score, 0, 'lobby phase must NEVER award score');
+  assert.equal(sLobbyClaim.data.self.lastClaim.reason, 'not_playing');
+
+  // 3) Starting show with a DRAFT quiz MUST be rejected (400 quiz_not_ready)
+  const draftStart = await req('POST', '/world/host', {
+    room: 'QUIZ01', action: 'start_show', quizId
+  }, teacherTok);
+  assert.equal(draftStart.status, 400);
+  assert.equal(draftStart.data.error, 'quiz_not_ready');
+
+  // 4) Teacher reviews & marks quiz READY, then starts show with manual advance + room-seed option shuffle + locked 15s timer (escalate OFF!)
+  const markedReady = await req('POST', '/world/quizzes', {
+    id: quizId,
+    title: '中一樂理兩關賽',
+    status: 'ready',
+    stages: created.data.quiz.stages,
+    items: created.data.quiz.items
+  }, teacherTok);
+  assert.equal(markedReady.status, 200);
+  assert.equal(markedReady.data.quiz.status, 'ready');
+
+  env.NOW = baseNow + 2000;
+  const started = await req('POST', '/world/host', {
+    room: 'QUIZ01',
+    action: 'start_show',
+    quizId,
+    seed: 424242,
+    settings: { roundSec: 15, revealSec: 3, escalate: false, shuffleOptions: true, shuffleQuestions: false, autoAdvance: false, showLeaderboard: true }
+  }, teacherTok);
+  assert.equal(started.status, 200);
+  assert.equal(started.data.modeState.phase, 'playing');
+  assert.equal(started.data.modeState.mode, 'tiles');
+  assert.equal(started.data.roundInfo.roomPhase, 'playing');
+  assert.equal(started.data.roundInfo.timeLeft, 15, 'locked host roundSec must be 15s with escalate=false');
+  assert.ok(started.data.modeState.quizSnapshot, 'quiz snapshot captured into room state');
+
+  // 5) Mid-stage mode switch MUST BE REJECTED (409 mode_locked) on BOTH /world/host AND /world/sync!
+  const midHostSwitch = await req('POST', '/world/host', {
+    room: 'QUIZ01', action: 'switch_mode', modeState: { mode: 'piano' }
+  }, teacherTok);
+  assert.equal(midHostSwitch.status, 409);
+  assert.equal(midHostSwitch.data.error, 'mode_locked');
+
+  const midSyncSwitch = await req('POST', '/world/sync', {
+    room: 'QUIZ01', modeState: { mode: 'piano', resetEpoch: true }
+  }, teacherTok);
+  assert.equal(midSyncSwitch.status, 409);
+  assert.equal(midSyncSwitch.data.error, 'mode_locked');
+
+  // 6) Teacher mutates the saved quiz AFTER show started -> active room MUST keep scoring from original SNAPSHOT!
+  await req('POST', '/world/quizzes', {
+    id: quizId,
+    title: '已被改掉的題庫',
+    status: 'ready',
+    stages: [{ mode: 'tiles', questionIds: ['q1'] }],
+    items: [{ id: 'q1', title: '改掉後的題目', options: ['X', 'Y'], ans: 'X' }]
+  }, teacherTok);
+
+  // Verify client (world-3d-logic.js) and server (worker.js) resolve IDENTICAL shuffled options from snapshot!
+  const msLive = started.data.modeState;
+  const r0Client = Logic.computeSyncedRound(msLive, env.NOW + 1000);
+  const r0Server = computeWorldRound(msLive, env.NOW + 1000);
+  assert.equal(r0Client.roundKey, r0Server.roundKey);
+  assert.equal(r0Client.roundSeed, r0Server.roundSeed);
+
+  const ch0Client = Logic.resolveSyncedChallenge(msLive, r0Client);
+  const ch0Server = resolveWorldChallengeForRoom(msLive, r0Server);
+  assert.equal(ch0Client.ans, 'C4', 'snapshot preserves original q1 answer C4 even after DB quiz edit');
+  assert.equal(ch0Server.ans, 'C4');
+  assert.deepEqual(JSON.parse(JSON.stringify(ch0Client.options)), ch0Server.options, 'option shuffle 100% reproducible between client and server');
+  assert.equal(ch0Client.correctIndex, ch0Server.correctIndex);
+
+  // Student submits correct shuffled optionIndex -> scores exact 150; duplicate claim does NOT double score!
+  env.NOW = baseNow + 4000;
+  const sRight0 = await req('POST', '/world/sync', {
+    room: 'QUIZ01',
+    roundClaim: { roundKey: r0Server.roundKey, optionIndex: ch0Client.correctIndex }
+  }, studentTok);
+  assert.equal(sRight0.status, 200);
+  assert.equal(sRight0.data.self.score, 150);
+
+  env.NOW = baseNow + 4500;
+  const sDup0 = await req('POST', '/world/sync', {
+    room: 'QUIZ01',
+    roundClaim: { roundKey: r0Server.roundKey, optionIndex: ch0Client.correctIndex }
+  }, studentTok);
+  assert.equal(sDup0.data.self.score, 150, 'same question scores at most once');
+
+  // 7) Manual advance (autoAdvance: false): even 25s later, room stays on Q0 reveal waiting for host!
+  env.NOW = baseNow + 27000;
+  const waitInfo = computeWorldRound(msLive, env.NOW);
+  assert.equal(waitInfo.questionIndex, 0);
+  assert.equal(waitInfo.phase, 'reveal');
+  assert.equal(waitInfo.waitingForHostNext, true);
+
+  // Host clicks next_question -> Q1 (still locked in tiles, still 15s because escalate=false!)
+  const nextQ1 = await req('POST', '/world/host', { room: 'QUIZ01', action: 'next_question' }, teacherTok);
+  assert.equal(nextQ1.status, 200);
+  assert.equal(nextQ1.data.roundInfo.questionIndex, 1);
+  assert.equal(nextQ1.data.roundInfo.effectiveMode, 'tiles', 'mode stays locked to tiles within stage 1');
+  assert.equal(nextQ1.data.roundInfo.timeLeft, 15, 'no auto-escalation shortening when escalate=false');
+  const ch1Server = resolveWorldChallengeForRoom(nextQ1.data.modeState, nextQ1.data.roundInfo);
+  assert.equal(ch1Server.ans, 'G4');
+
+  // Host advances past last question of Stage 1 -> enters BETWEEN phase (no scoring!)
+  env.NOW = baseNow + 30000;
+  const toBetween = await req('POST', '/world/host', { room: 'QUIZ01', action: 'next_question' }, teacherTok);
+  assert.equal(toBetween.status, 200);
+  assert.equal(toBetween.data.modeState.phase, 'between');
+  assert.equal(toBetween.data.roundInfo.roomPhase, 'between');
+  assert.equal(toBetween.data.roundInfo.nextStageMode, 'gates');
+
+  const betweenClaim = await req('POST', '/world/sync', {
+    room: 'QUIZ01',
+    roundClaim: { roundKey: toBetween.data.roundInfo.roundKey, optionIndex: 0 }
+  }, studentTok);
+  assert.equal(betweenClaim.data.self.score, 150, 'between-stage phase awards zero score');
+
+  // 8) Host starts Stage 2 (next_stage) -> mode switches cleanly to GATES (locked!)
+  env.NOW = baseNow + 32000;
+  const stage2 = await req('POST', '/world/host', { room: 'QUIZ01', action: 'next_stage' }, teacherTok);
+  assert.equal(stage2.status, 200);
+  assert.equal(stage2.data.modeState.phase, 'playing');
+  assert.equal(stage2.data.modeState.mode, 'gates');
+  assert.equal(stage2.data.roundInfo.effectiveMode, 'gates');
+  assert.equal(stage2.data.roundInfo.stageIndex, 1);
+  const ch2Client = Logic.resolveSyncedChallenge(stage2.data.modeState, stage2.data.roundInfo);
+  const ch2Server = resolveWorldChallengeForRoom(stage2.data.modeState, stage2.data.roundInfo);
+  assert.equal(ch2Client.ans, '1 拍');
+  assert.deepEqual(JSON.parse(JSON.stringify(ch2Client.options)), ch2Server.options);
+
+  // Student answers Stage 2 Q1 -> scores (170 * 2 finale mult = 340 -> total 490)
+  env.NOW = baseNow + 34000;
+  const sStage2 = await req('POST', '/world/sync', {
+    room: 'QUIZ01',
+    roundClaim: { roundKey: stage2.data.roundInfo.roundKey, optionIndex: ch2Server.correctIndex }
+  }, studentTok);
+  assert.equal(sStage2.status, 200);
+  assert.equal(sStage2.data.self.score, 490);
+
+  // 9) Host advances past final stage -> DONE phase; return_lobby resets back to LOBBY cleanly
+  env.NOW = baseNow + 36000;
+  const toDone = await req('POST', '/world/host', { room: 'QUIZ01', action: 'next_question' }, teacherTok);
+  assert.equal(toDone.status, 200);
+  assert.equal(toDone.data.modeState.phase, 'done');
+
+  const backLobby = await req('POST', '/world/host', { room: 'QUIZ01', action: 'return_lobby' }, teacherTok);
+  assert.equal(backLobby.status, 200);
+  assert.equal(backLobby.data.modeState.phase, 'lobby');
+  assert.equal(backLobby.data.modeState.epochMs, 0);
+  assert.equal(JSON.stringify(backLobby.data).includes('@'), false, 'no email in public room payload');
+});
+
 
