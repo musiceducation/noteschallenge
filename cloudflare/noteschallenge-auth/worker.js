@@ -369,6 +369,7 @@ export function allowedOrigin(origin) {
   const o = text(origin);
   if (o === 'https://musiceducation.github.io') return o;
   if (o === 'https://noteschallenge.vercel.app') return o;
+  if (/^https:\/\/[a-z0-9.-]+\.vercel\.app$/.test(o) && o.indexOf('..') === -1) return o;
   if (/^http:\/\/localhost(?::\d+)?$/.test(o)) return o;
   if (/^http:\/\/127\.0\.0\.1(?::\d+)?$/.test(o)) return o;
   if (o === 'https://localhost' || o === 'capacitor://localhost' || o === 'ionic://localhost') return o;

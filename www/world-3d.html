@@ -1983,7 +1983,7 @@
     function mountRiggedAnimal(slot) {
       const species = normalizeSpecies(slot.species || 'shiba');
       const pack = animalPack[species];
-      const canRig = pack && pack.ready && pack.idleScene && pack.fit && typeof THREE.SkeletonUtils !== 'undefined';
+      const canRig = slot.useRig !== false && pack && pack.ready && pack.idleScene && pack.fit && typeof THREE.SkeletonUtils !== 'undefined';
       if (!canRig) {
         if (slot.animal) {
           slot.anchor.remove(slot.animal.root);
@@ -1992,6 +1992,7 @@
         }
         if (slot.mesh) slot.mesh.visible = true;
         if (slot.faceOverlay) slot.faceOverlay.visible = true;
+        if (slot.hatGroup) slot.hatGroup.visible = true;
         return;
       }
       if (slot.animal && slot.animal.species === species) return;
@@ -2019,6 +2020,7 @@
       slot.animal = { species, root: model, mixer, actions, clip: actions.idle ? 'idle' : '' };
       if (slot.mesh) slot.mesh.visible = false;
       if (slot.faceOverlay) slot.faceOverlay.visible = false;
+      if (slot.hatGroup) slot.hatGroup.visible = false;
     }
 
     function loadAnimalPack() {
@@ -2042,10 +2044,16 @@
                 o.receiveShadow = false;
                 o.frustumCulled = false;
               });
+              // Meshy writes the mesh in meters and also leaves the Blender armature at 0.01.
+              // Without this the fitted body is about 2cm tall and only the hat remains visible.
+              sceneObj.traverse((o) => {
+                if (o.name === 'Armature' && o.scale.x > 0 && o.scale.x < 0.05) o.scale.multiplyScalar(100);
+              });
               sceneObj.updateMatrixWorld(true);
               const box = new THREE.Box3().setFromObject(sceneObj);
               const h = box.max.y - box.min.y;
-              const scale = h > 0.001 ? PARTY_SHIBA_HEIGHT / h : 1;
+              if (!(h > 0.2 && h < 20)) return;
+              const scale = PARTY_SHIBA_HEIGHT / h;
               pack.fit = {
                 scale,
                 x: -((box.min.x + box.max.x) * 0.5) * scale,
@@ -2197,7 +2205,9 @@
         isMe: !!isMe,
         species: normalizeSpecies(species),
         faceOverlay: null,
+        hatGroup: null,
         animal: null,
+        useRig: !!isMe,
         skin: () => curSkin,
         pattern: () => curPattern
       };
@@ -2207,6 +2217,7 @@
 
       let hatGroup = buildHatMesh(hatType || 'none');
       bodyGroup.add(hatGroup);
+      slot.hatGroup = hatGroup;
 
       let faceOverlay = buildFaceOverlay(curFace);
       bodyGroup.add(faceOverlay);
@@ -2270,6 +2281,8 @@
           bodyGroup.remove(hatGroup);
           disposeObject3D(hatGroup);
           hatGroup = buildHatMesh(nextHat);
+          slot.hatGroup = hatGroup;
+          hatGroup.visible = !slot.animal;
           bodyGroup.add(hatGroup);
         }
       };
@@ -3024,6 +3037,7 @@
       crownClaimedRound: '',
       serverPlayerId: myClientId,
       isHost: true,
+      localRound: false,
       isTeacher: false,
       hasSyncedHost: false,
       spectating: false,
@@ -4626,7 +4640,7 @@
       document.getElementById('modeModal').classList.add('hidden');
       document.getElementById('showDoneModal').classList.add('hidden');
 
-      if (worldHostApi && state.started) {
+      if (worldHostApi && state.started && !state.localRound) {
         const res = await sendWorldHostAction('start_show', {
           quizId: quizId || '',
           useBuiltin: !quizId,
@@ -4639,31 +4653,34 @@
           state.score = 0;
           state.streak = 0;
           showBanner('🚀 關卡開始！地形已鎖定！', 'ok');
+          return;
         }
-      } else {
-        // Offline / local preview fallback
-        const now = Date.now() + state.clockOffsetMs;
-        state.score = 0;
-        state.streak = 0;
-        state.modeState = Object.assign({}, state.modeState, {
-          phase: 'playing',
-          mode: stages[0].mode,
-          topic: topic,
-          stages: stages,
-          stageIndex: 0,
-          questionIndex: 0,
-          quizSnapshot: (state.selectedQuizDetail && state.selectedQuizDetail.id === quizId)
-            ? { id: state.selectedQuizDetail.id, title: state.selectedQuizDetail.title, items: state.selectedQuizDetail.items }
-            : null,
-          settings: settings,
-          epochMs: now,
-          questionEpochMs: now,
-          seed: (Math.random() * 0xffffffff) >>> 0,
-          seq: (state.modeState.seq || 1) + 1
-        });
-        state.activeRoundKey = '';
-        showBanner('🚀 關卡開始！地形已鎖定！', 'ok');
+        if (res && res.error) return;
+        state.localRound = true;
+        showBanner('預覽連不到正式房間伺服器，改以本機試玩開始（分數只在這台電腦）。', 'info');
       }
+      const now = Date.now() + state.clockOffsetMs;
+      state.score = 0;
+      state.streak = 0;
+      state.modeState = Object.assign({}, state.modeState, {
+        phase: 'playing',
+        mode: stages[0].mode,
+        topic: topic,
+        stages: stages,
+        stageIndex: 0,
+        questionIndex: 0,
+        quizSnapshot: (state.selectedQuizDetail && state.selectedQuizDetail.id === quizId)
+          ? { id: state.selectedQuizDetail.id, title: state.selectedQuizDetail.title, items: state.selectedQuizDetail.items }
+          : null,
+        settings: settings,
+        epochMs: now,
+        questionEpochMs: now,
+        seed: (Math.random() * 0xffffffff) >>> 0,
+        seq: (state.modeState.seq || 1) + 1
+      });
+      state.activeRoundKey = '';
+      syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, now));
+      if (!state.localRound) showBanner('🚀 關卡開始！地形已鎖定！', 'ok');
     }
 
     document.getElementById('btnApplyMode').addEventListener('click', applyLobbyConfiguration);
@@ -4673,7 +4690,7 @@
     // Host Playing / Between / Done Action Buttons
     document.getElementById('btnHostNextQ').addEventListener('click', async () => {
       unlockAudio();
-      if (worldHostApi && state.started) {
+      if (worldHostApi && state.started && !state.localRound) {
         await sendWorldHostAction('next_question', {});
       } else {
         const stages = Logic.resolveStagesForModeState(state.modeState);
@@ -4693,7 +4710,7 @@
     });
     document.getElementById('btnHostEndShow').addEventListener('click', async () => {
       unlockAudio();
-      if (worldHostApi && state.started) {
+      if (worldHostApi && state.started && !state.localRound) {
         await sendWorldHostAction('end_show', {});
       } else {
         state.modeState.phase = 'done';
@@ -4702,12 +4719,12 @@
     });
     document.getElementById('btnBetweenEndShow').addEventListener('click', async () => {
       unlockAudio();
-      if (worldHostApi && state.started) await sendWorldHostAction('end_show', {});
+      if (worldHostApi && state.started && !state.localRound) await sendWorldHostAction('end_show', {});
       else { state.modeState.phase = 'done'; state.activeRoundKey = ''; }
     });
     document.getElementById('btnHostNextStage').addEventListener('click', async () => {
       unlockAudio();
-      if (worldHostApi && state.started) {
+      if (worldHostApi && state.started && !state.localRound) {
         await sendWorldHostAction('next_stage', {});
       } else {
         const stages = Logic.resolveStagesForModeState(state.modeState);
@@ -4730,7 +4747,7 @@
     document.getElementById('btnDoneReturnLobby').addEventListener('click', async () => {
       unlockAudio();
       document.getElementById('showDoneModal').classList.add('hidden');
-      if (worldHostApi && state.started) {
+      if (worldHostApi && state.started && !state.localRound) {
         await sendWorldHostAction('return_lobby', {});
       } else {
         state.modeState.phase = 'lobby';
@@ -5181,7 +5198,7 @@
     let lastSyncMs = 0;
 
     async function pollWorldSync(isInitialJoin) {
-      if (!state.started || !worldSyncApi || syncInFlight || state.kicked || state.authBlocked) return;
+      if (!state.started || !worldSyncApi || state.localRound || syncInFlight || state.kicked || state.authBlocked) return;
       syncInFlight = true;
       lastSyncMs = performance.now();
       try {
@@ -5660,21 +5677,55 @@
 
       if (char.isMe) {
         char.model.nameSprite.visible = true;
-      } else if (nameModeIdx === 1) {
-        char.model.nameSprite.visible = true;
       } else if (nameModeIdx === 2) {
         char.model.nameSprite.visible = (char.name === state.leaderName);
+      } else if (state.nameTagAllow) {
+        char.model.nameSprite.visible = state.nameTagAllow.has(char) || char.name === state.leaderName;
       } else {
         const distSq = (char.x - player.x) * (char.x - player.x) + (char.z - player.z) * (char.z - player.z);
-        char.model.nameSprite.visible = distSq <= 19 * 19 || char.name === state.leaderName;
+        char.model.nameSprite.visible = distSq <= 12 * 12 || char.name === state.leaderName;
       }
     }
 
     let lastTime = 0;
+    let rigRefreshTimer = 0;
+    function refreshFeaturedRigs() {
+      const ranked = [];
+      for (let i = 0; i < bots.length; i++) {
+        const b = bots[i];
+        const dx = b.x - player.x;
+        const dz = b.z - player.z;
+        ranked.push({ ent: b, slot: b.model.root.userData.partySlot, d: dx * dx + dz * dz });
+      }
+      remotePlayers.forEach((rp) => {
+        const dx = rp.x - player.x;
+        const dz = rp.z - player.z;
+        ranked.push({ ent: rp, slot: rp.model.root.userData.partySlot, d: dx * dx + dz * dz });
+      });
+      ranked.sort((a, b) => a.d - b.d);
+      const rigs = new Set();
+      const tags = new Set();
+      for (let i = 0; i < ranked.length; i++) {
+        if (rigs.size < 11 && ranked[i].slot) rigs.add(ranked[i].slot);
+        if (tags.size < 12) tags.add(ranked[i].ent);
+      }
+      state.nameTagAllow = tags;
+      partyShibaSlots.forEach((slot) => {
+        const should = !!slot.isMe || rigs.has(slot);
+        if (slot.useRig === should) return;
+        slot.useRig = should;
+        mountRiggedAnimal(slot);
+      });
+    }
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - (lastTime || now)) / 1000);
       lastTime = now;
+      rigRefreshTimer -= dt;
+      if (rigRefreshTimer <= 0) {
+        rigRefreshTimer = 0.45;
+        refreshFeaturedRigs();
+      }
 
       const syncIntervalMs = remotePlayers.size > 20 ? 550 : 400;
       if (state.started && now - lastSyncMs >= syncIntervalMs) {
@@ -6221,6 +6272,14 @@
           camY += (Math.random() - 0.5) * mag;
         }
 
+        const maxCamR = METRICS.islandRadius - 6;
+        const camR = Math.hypot(camX, camZ);
+        if (camR > maxCamR && camR > 0.001) {
+          const camK = maxCamR / camR;
+          camX *= camK;
+          camZ *= camK;
+        }
+        if (camY < 2.6) camY = 2.6;
         _camVec.set(camX, camY, camZ);
         _lookVec.set(player.x, player.y + 1.3, player.z);
         camera.position.lerp(_camVec, Math.min(1, dt * 11));
