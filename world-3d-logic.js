@@ -1406,7 +1406,12 @@
     return { x: nx, z: nz, y: 0.4, vy: 0 };
   }
 
+  // First question of a stage starts this long after the host presses Start.
+  // cloudflare/noteschallenge-auth/worker.js WORLD_STAGE_LOAD_MS must match.
+  var STAGE_LOAD_MS = 1600;
+
   return {
+    STAGE_LOAD_MS: STAGE_LOAD_MS,
     ARENA_METRICS: ARENA_METRICS,
     DEFAULT_STAGE_QUESTIONS: DEFAULT_STAGE_QUESTIONS,
     SCORED_MODES: SCORED_MODES,

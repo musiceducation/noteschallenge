@@ -2585,6 +2585,8 @@ export const WORLD_ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
 export const WORLD_PUBLIC_IDLE_TTL_MS = 15 * 60 * 1000;
 export const WORLD_HIT_COOLDOWN_MS = 750;
 export const WORLD_BONK_IMMUNITY_MS = 1400;
+// Keep in sync with world-3d-logic.js STAGE_LOAD_MS. Q1 clock starts when this elapses.
+export const WORLD_STAGE_LOAD_MS = 1600;
 const WORLD_KICK_TTL_MS = 120000;
 const WORLD_MAX_ROOM_PLAYERS = 64;
 const WORLD_DEFAULT_CODES = new Set(['MUSIC1', 'MUSIC', 'PARTY', 'LOBBY', 'DEFAULT']);
@@ -4387,8 +4389,8 @@ async function handleWorld3D(request, env, path, cors) {
               items: activeQuiz.items
             } : null,
             settings: nextSettings,
-            epochMs: nowMs,
-            questionEpochMs: nowMs,
+            epochMs: nowMs + WORLD_STAGE_LOAD_MS,
+            questionEpochMs: nowMs + WORLD_STAGE_LOAD_MS,
             seed: nextSeed,
             seq: nextSeq,
             hostId: actor.id,
@@ -4433,8 +4435,8 @@ async function handleWorld3D(request, env, path, cors) {
             st.modeState.stageIndex = nextStageIdx;
             st.modeState.questionIndex = 0;
             st.modeState.mode = stages[nextStageIdx].mode;
-            st.modeState.epochMs = nowMs;
-            st.modeState.questionEpochMs = nowMs;
+            st.modeState.epochMs = nowMs + WORLD_STAGE_LOAD_MS;
+            st.modeState.questionEpochMs = nowMs + WORLD_STAGE_LOAD_MS;
             st.modeState.seq = num(st.modeState.seq) + 1;
           }
           st.modeState.ts = nowMs;
@@ -4447,8 +4449,8 @@ async function handleWorld3D(request, env, path, cors) {
           st.modeState.phase = 'playing';
           st.modeState.mode = stages[stageIdx].mode;
           st.modeState.questionIndex = 0;
-          st.modeState.epochMs = nowMs;
-          st.modeState.questionEpochMs = nowMs;
+          st.modeState.epochMs = nowMs + WORLD_STAGE_LOAD_MS;
+          st.modeState.questionEpochMs = nowMs + WORLD_STAGE_LOAD_MS;
           st.modeState.seq = num(st.modeState.seq) + 1;
           st.modeState.ts = nowMs;
         } else if (action === 'end_show') {

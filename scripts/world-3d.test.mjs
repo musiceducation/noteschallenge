@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import worker, {
   WORLD_ACTIVE_TTL_MS,
   WORLD_BONK_IMMUNITY_MS,
+  WORLD_STAGE_LOAD_MS,
   WORLD_HIT_COOLDOWN_MS,
   WORLD_PUBLIC_IDLE_TTL_MS,
   WORLD_RECONNECT_GRACE_MS,
@@ -836,8 +837,8 @@ test('true overlapping concurrency on /world/sync: 8 simultaneous players, same-
 
   // 3) Same player fires 2 truly overlapping requests that both read the SAME version before either writes
   // Advance to question 1 (past 9.0s + 2.8s = 11.8s) so a new roundKey is active
-  isolateA.NOW = baseNow + 13000;
-  isolateB.NOW = baseNow + 13000;
+  isolateA.NOW = baseNow + 13000 + WORLD_STAGE_LOAD_MS;
+  isolateB.NOW = baseNow + 13000 + WORLD_STAGE_LOAD_MS;
   const r1Info = computeWorldRound(seedInfo, isolateA.NOW);
   const ch1 = resolveWorldChallengeForRoom(seedInfo, r1Info);
 
@@ -978,7 +979,7 @@ test('/world/sync enforces server-authoritative scoring, teacher classroom auth 
   assert.equal(s1Dup.data.self.score, 165);
 
   // Latecomer s2 joins 4s into the active round -> spectating=true and cannot score this round
-  envB.NOW = baseNow + 5000;
+  envB.NOW = baseNow + 5000 + WORLD_STAGE_LOAD_MS;
   const lateJoin = await post(envB, '/world/sync', {
     room: 'CLASS50',
     roundClaim: { roundKey: rKey0, keyId: pianoCh.targetKeyId }
@@ -988,7 +989,7 @@ test('/world/sync enforces server-authoritative scoring, teacher classroom auth 
   assert.equal(lateJoin.data.self.score, 0, 'spectator cannot score current round');
 
   // Advance clock past round 0 -> s2 automatically joins round 1, tries forged wrong answer -> 0 pts
-  envB.NOW = baseNow + 14000;
+  envB.NOW = baseNow + 14000 + WORLD_STAGE_LOAD_MS;
   const r1Info = computeWorldRound(switched.data.modeState, envB.NOW);
   const s2Cheat = await post(envB, '/world/sync', {
     room: 'CLASS50',
@@ -1410,6 +1411,12 @@ test('classroom lobby waiting, draft-block, snapshot-based scoring, reproducible
   assert.equal(started.data.modeState.mode, 'tiles');
   assert.equal(started.data.roundInfo.roomPhase, 'playing');
   assert.equal(started.data.roundInfo.timeLeft, 15, 'locked host roundSec must be 15s with escalate=false');
+  assert.equal(started.data.modeState.questionEpochMs - (baseNow + 2000), WORLD_STAGE_LOAD_MS);
+  assert.equal(Logic.STAGE_LOAD_MS, WORLD_STAGE_LOAD_MS);
+  const beforeCard = computeWorldRound(started.data.modeState, baseNow + 2000 + WORLD_STAGE_LOAD_MS - 1);
+  const justAfterCard = computeWorldRound(started.data.modeState, baseNow + 2000 + WORLD_STAGE_LOAD_MS + 200);
+  assert.equal(beforeCard.timeLeft, 15, 'Q1 timer stays full until the loading card closes');
+  assert.ok(justAfterCard.timeLeft < 15 && justAfterCard.timeLeft > 14, 'Q1 timer starts when the loading card closes');
   assert.ok(started.data.modeState.quizSnapshot, 'quiz snapshot captured into room state');
 
   // 5) Mid-stage mode switch MUST BE REJECTED (409 mode_locked) on BOTH /world/host AND /world/sync!
@@ -1621,6 +1628,11 @@ test('default classroom match is one tiles scene of 10 questions', () => {
   assert.match(html, /id="speciesPicker"/);
   assert.match(html, /models\/animal-pack\//);
   assert.match(html, /rotation\.y = PARTY_SHIBA_ROTY/);
+  assert.match(html, /id="stageLoadCard"/);
+  assert.match(html, /function setWorldScene/);
+  assert.match(html, /id="showDoneRank"/);
+  assert.match(html, /playRoot\.add\(g\)/);
+  assert.doesNotMatch(html, /makeCheckeredDeckTexture/);
   assert.match(html, /function measureSkinnedBox/);
   assert.match(html, /Math\.sqrt\(span\)/);
   assert.doesNotMatch(html, /multiplyScalar\(100\)/);
