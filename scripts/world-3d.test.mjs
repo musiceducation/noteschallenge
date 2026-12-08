@@ -1646,4 +1646,60 @@ test('default classroom match is one tiles scene of 10 questions', () => {
   }
 });
 
+function readGlbJson(buf) {
+  const len = buf.readUInt32LE(12);
+  return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+}
+
+test('wait rim uses Kenney props outside the 50-player rings, and animal clips share one smaller texture', () => {
+  const html = fs.readFileSync(new URL('../world-3d.html', import.meta.url), 'utf8');
+  const wwwHtml = fs.readFileSync(new URL('../www/world-3d.html', import.meta.url), 'utf8');
+  assert.equal(html, wwwHtml);
+  assert.match(html, /addKenneyWaitRim\(waitRoot\)/);
+  assert.match(html, /models\/nature-kit\//);
+  assert.match(html, /const PARTY_SHIBA_ROTY = 0/);
+  assert.doesNotMatch(html, /waitRoot\.add\(PORTALS|kenneyRim[\s\S]{0,80}playRoot/);
+  const layout = JSON.parse(html.match(/const KENNEY_RIM_LAYOUT = (\[[\s\S]*?\]);/)[1]);
+  const base = 38 - 6.4;
+  assert.equal(layout.filter((item) => item.file === 'campfire').length, 1);
+  assert.ok(layout.filter((item) => String(item.file).startsWith('tree_pineRound')).length >= 6);
+  for (const item of layout) {
+    const radius = base + item.out;
+    assert.ok(radius >= 28 && radius <= 36, `${item.file} radius ${radius}`);
+  }
+  const kenneyFiles = [
+    'tree_pineRoundA.glb', 'tree_pineRoundC.glb', 'tree_pineRoundE.glb',
+    'rock_largeA.glb', 'rock_largeB.glb', 'rock_tallA.glb', 'rock_smallA.glb',
+    'campfire_logs.glb', 'campfire_stones.glb', 'LICENSE.txt'
+  ];
+  for (const name of kenneyFiles) {
+    const buf = fs.readFileSync(new URL(`../models/nature-kit/${name}`, import.meta.url));
+    const mirror = fs.readFileSync(new URL(`../www/models/nature-kit/${name}`, import.meta.url));
+    assert.equal(buf.length, mirror.length, name);
+    if (name.endsWith('.glb')) assert.equal(buf.subarray(0, 4).toString(), 'glTF', name);
+  }
+  const license = fs.readFileSync(new URL('../models/nature-kit/LICENSE.txt', import.meta.url), 'utf8');
+  assert.match(license, /Creative Commons Zero, CC0/);
+  assert.match(license, /Kenney/);
+
+  let total = 0;
+  for (const species of ['shiba', 'cat', 'panda', 'bunny']) {
+    for (const clip of ['idle', 'walk', 'jump']) {
+      const buf = fs.readFileSync(new URL(`../models/animal-pack/${species}-${clip}.glb`, import.meta.url));
+      total += buf.length;
+      const json = readGlbJson(buf);
+      assert.equal(json.animations.length, 1, `${species}-${clip}`);
+      if (clip === 'idle') {
+        assert.equal(json.images.length, 1);
+        const view = json.bufferViews[json.images[0].bufferView];
+        assert.ok(view.byteLength < 400000, `${species} jpeg ${view.byteLength}`);
+      } else {
+        assert.equal(json.images, undefined, `${species}-${clip} still embeds a texture`);
+        assert.equal(json.meshes, undefined);
+      }
+    }
+  }
+  assert.ok(total < 8 * 1024 * 1024, `animal pack ${total} bytes`);
+});
+
 
