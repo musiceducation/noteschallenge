@@ -1067,6 +1067,21 @@ test('world-3d.html and shiba-slide-3d.html inline scripts parse cleanly, Sprite
     assert.match(html, /\bid="stageIntroBanner"/);
     assert.match(html, /\bid="countdownSplash"/);
     assert.match(html, /\bid="bootSplash"/);
+    assert.match(html, /\bid="btnHudBoard"/, `${file} must expose tablet leaderboard button when <= 920px`);
+    assert.match(html, /body\.room-waiting #quickLayoutDock/, `${file} must hide quick layout dock while waiting in lobby`);
+    assert.match(html, /const PLAY_BIOMES\s*=/, `${file} must define Sunset / Lava-Surf & per-stage biome palettes`);
+    assert.match(html, /0x6f55c9/, `${file} must use rich purple play floor color`);
+    assert.match(html, /0xff7a2f/, `${file} must use glowing lava-orange play rim color`);
+    assert.match(html, /SKY_TEX_CACHE/, `${file} must cache sky gradient CanvasTextures to avoid leaks`);
+    assert.match(html, /campfireLight/, `${file} must include outer-rim campfire glow on wait island`);
+    assert.match(html, /isCompactGpu/, `${file} must adapt pixelRatio and shadowMap on iPad/touch GPUs`);
+    assert.match(html, /playerRing/, `${file} must render local player visibility ring in 50-player scenes`);
+    assert.match(html, /body\.room-waiting #btnDive/, `${file} must hide competitive dive/boop buttons in waiting lobby`);
+    assert.match(html, /\bid="rolePickerView"/, `${file} must include Kahoot Teacher vs Student role split`);
+    assert.match(html, /\bid="teacherWizardView"/, `${file} must include 3-step Teacher wizard`);
+    assert.match(html, /\bid="studentLobbyView"/, `${file} must include clean Student waiting lobby`);
+    assert.match(html, /body\.host-projection/, `${file} must include Teacher panoramic projection mode`);
+    assert.match(html, /initCrowdParam\s*=\s*parseInt\(urlParams\.get\('crowd'\)\s*\|\|\s*'0',\s*10\)/, `${file} must default crowd size to 0`);
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
     assert.ok(inline.length > 1000, `${file} inline script present`);
     assert.doesNotThrow(() => new Function(inline), `${file} inline script syntax`);
@@ -1636,14 +1651,21 @@ test('default classroom match is one tiles scene of 10 questions', () => {
   assert.match(html, /function measureSkinnedBox/);
   assert.match(html, /Math\.sqrt\(span\)/);
   assert.doesNotMatch(html, /multiplyScalar\(100\)/);
+  let totalPackBytes = 0;
   for (const species of ['shiba', 'cat', 'panda', 'bunny']) {
+    const buf = fs.readFileSync(new URL(`../models/animal-pack/${species}.glb`, import.meta.url));
+    assert.equal(buf.subarray(0, 4).toString(), 'glTF', `${species} merged glb header`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+    const clipNames = (gltf.animations || []).map((a) => a.name);
     for (const clip of ['idle', 'walk', 'jump']) {
-      const buf = fs.readFileSync(new URL(`../models/animal-pack/${species}-${clip}.glb`, import.meta.url));
-      assert.equal(buf.subarray(0, 4).toString(), 'glTF', `${species}-${clip}`);
-      const mirror = fs.readFileSync(new URL(`../www/models/animal-pack/${species}-${clip}.glb`, import.meta.url));
-      assert.equal(buf.length, mirror.length, `${species}-${clip} mirror`);
+      assert.ok(clipNames.includes(clip), `${species}.glb must include ${clip} animation`);
     }
+    const mirror = fs.readFileSync(new URL(`../www/models/animal-pack/${species}.glb`, import.meta.url));
+    assert.equal(buf.length, mirror.length, `${species} mirror parity`);
+    totalPackBytes += buf.length;
   }
+  assert.ok(totalPackBytes < 6 * 1024 * 1024, `merged animal pack must stay under 6 MB (got ${(totalPackBytes / 1048576).toFixed(2)} MB)`);
 });
 
 

@@ -171,9 +171,97 @@
     .prompt-staff.show { display: flex; }
     .prompt-staff svg { display: block; width: 100%; height: 100%; }
 
-    /* Stage lock & leaderboard visibility toggles */
-    body.stage-playing #quickLayoutDock { display: none !important; }
-    body.hide-leaderboard #boardMini { display: none !important; }
+    /* Stage lock, minimal in-game HUD, teacher projection mode & leaderboard toggles */
+    body.stage-playing #quickLayoutDock,
+    body.stage-playing #btnOpenModeSwitcher,
+    body.stage-playing #btnOpenLobby,
+    body.stage-playing #btnBgm,
+    body.stage-playing #btnNameMode,
+    body.stage-playing #btnCamPreset,
+    body.stage-playing #modeBadge,
+    body.stage-playing #topicBadge,
+    body.in-lobby #quickLayoutDock,
+    body.in-lobby #hostPlayingBar,
+    body.room-waiting #quickLayoutDock { display: none !important; }
+    body.room-waiting #btnDive,
+    body.room-waiting #btnWaveBoop { display: none !important; }
+    body.hide-leaderboard #boardMini,
+    body.hide-leaderboard #btnHudBoard { display: none !important; }
+    body.host-projection .touch-controls,
+    body.host-projection .standing-bar .standing-pill,
+    body.host-projection .portal-prompt { display: none !important; }
+    body.host-projection #hudScore,
+    body.host-projection #hudStreak { opacity: 0.45; }
+
+    /* Clean Kahoot-Style Role Picker & 3-Step Teacher Wizard */
+    .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+    .role-card {
+      border: 2px solid #e2e8f0; background: #ffffff; border-radius: 18px;
+      padding: 16px 12px; text-align: left; cursor: pointer;
+      display: flex; flex-direction: column; gap: 5px;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .role-card:hover { transform: translateY(-2px); border-color: #38bdf8; box-shadow: 0 10px 24px rgba(2, 132, 199, 0.14); }
+    .role-card.teacher-card { background: linear-gradient(180deg, #fff7ed 0%, #ffffff 100%); border-color: #fed7aa; }
+    .role-card.teacher-card:hover { border-color: #f59e0b; box-shadow: 0 10px 24px rgba(245, 158, 11, 0.18); }
+    .role-card .role-ico { font-size: 1.7rem; line-height: 1; }
+    .role-card strong { font-size: 0.96rem; font-weight: 900; color: var(--ink-900); }
+    .role-card span { font-size: 0.74rem; color: var(--ink-700); font-weight: 700; line-height: 1.4; }
+
+    .tw-steps { display: flex; gap: 6px; margin-bottom: 10px; }
+    .tw-step-pill {
+      flex: 1; text-align: center; padding: 5px 6px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 800; background: #f1f5f9; color: #64748b;
+      border: 1.5px solid transparent;
+    }
+    .tw-step-pill.active { background: #e0f2fe; color: #0369a1; border-color: #38bdf8; }
+    .tw-step-pill.done { background: #dcfce7; color: #166534; }
+    .tw-pane { display: none; flex-direction: column; gap: 8px; }
+    .tw-pane.active { display: flex; }
+
+    .tw-quiz-scroll { max-height: 175px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+    .tw-quiz-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 10px; border-radius: 12px; background: #ffffff; border: 1.5px solid #e2e8f0;
+      font-size: 0.78rem; font-weight: 800; cursor: pointer;
+    }
+    .tw-quiz-row.active { border-color: #0284c7; background: #f0f9ff; }
+    .tw-advanced {
+      border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 7px 10px; background: #f8fafc;
+    }
+    .tw-advanced summary {
+      font-size: 0.78rem; font-weight: 800; color: var(--ink-700); cursor: pointer; list-style: none;
+    }
+    .tw-advanced[open] summary { margin-bottom: 8px; }
+
+    /* Giant Projection Lobby Card (Step 3) */
+    .proj-code-card {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff;
+      border-radius: 18px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .proj-code-val { font-size: 1.95rem; font-weight: 900; letter-spacing: 0.14em; color: #fde047; line-height: 1.1; }
+    .proj-roster-wall {
+      display: flex; flex-wrap: wrap; gap: 6px; max-height: 112px; overflow-y: auto;
+      padding: 8px; border-radius: 12px; background: #f8fafc; border: 1.5px solid #e2e8f0;
+    }
+    .roster-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+      background: #ffffff; border: 1.5px solid #cbd5e1; font-size: 0.75rem; font-weight: 800; color: var(--ink-900);
+    }
+    .stu-wait-card {
+      background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
+      border: 2px solid #bae6fd; border-radius: 18px; padding: 14px;
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .tw-cta-big {
+      width: 100%; border: none; border-radius: 16px; padding: 13px 16px;
+      background: linear-gradient(180deg, #ffb020 0%, #f97316 100%); color: #1c1004;
+      font: inherit; font-size: 1.02rem; font-weight: 900; cursor: pointer;
+      box-shadow: 0 10px 24px rgba(249, 115, 22, 0.36);
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .tw-cta-big:hover { transform: translateY(-1px); }
+    .tw-cta-big:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
 
     /* Classroom Lobby Wait Banner (inside 3D arena before host starts) */
     .classroom-phase-bar {
@@ -394,7 +482,11 @@
     .board-row.pinned-me { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #cbd5e1; color: var(--brand-pink-dark); font-weight: 900; }
     .full-board-btn { width: 100%; margin-top: 6px; padding: 5px 8px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.32); background: rgba(255, 255, 255, 0.85); color: var(--ink-700); font: inherit; font-size: 0.68rem; font-weight: 800; cursor: pointer; transition: background 0.12s ease; }
     .full-board-btn:hover { background: #ffffff; }
-    @media (max-width: 920px) { .board-mini { display: none; } }
+    .tablet-board-btn { display: none; }
+    @media (max-width: 920px) {
+      .board-mini { display: none; }
+      .tablet-board-btn { display: inline-flex; }
+    }
 
     .standings-grid {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px;
@@ -867,10 +959,13 @@
     .countdown-splash.go { color: #4ade80; }
 
     @media (max-width: 860px) {
-      .fg-middle { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; }
-      .fg-hero-col { flex: 0 0 auto; align-items: center; }
+      .fg-topbar { gap: 6px; }
+      .fg-tab { padding: 6px 12px; font-size: 0.8rem; }
+      .fg-middle { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; padding: 6px 0 0; }
+      .fg-hero-col { flex: 0 0 auto; height: auto; align-items: center; justify-content: flex-end; }
       .fg-brand-tag { display: none; }
-      .fg-side-panel { width: 100%; max-height: 44vh; padding: 13px 14px; }
+      .fg-spin-hint { font-size: 0.7rem; padding: 5px 12px; }
+      .fg-side-panel { width: 100%; max-height: 48vh; padding: 13px 14px; }
       .fg-bottom-bar { justify-content: center; }
       .fg-play-btn { width: 100%; padding: 13px 20px; }
       .fg-swatch-grid { grid-template-columns: repeat(4, 1fr); }
@@ -920,6 +1015,7 @@
       </div>
       <div class="hud-actions">
         <button type="button" class="icon-btn btn-host-panel" id="btnOpenModeSwitcher">🎮 關卡設定</button>
+        <button type="button" class="icon-btn tablet-board-btn" id="btnHudBoard" title="查看全場 50 人排名">🏆 排行</button>
         <button type="button" class="icon-btn" id="btnOpenLobby" title="返回 3D 試身台換裝或切換房間">👕 換裝／大廳</button>
         <button type="button" class="icon-btn bgm-on" id="btnBgm" title="派對木琴律動開關">🎵 節拍</button>
         <button type="button" class="icon-btn" id="btnNameMode" title="切換 50 人名牌顯示範圍">🏷️ 附近</button>
@@ -1061,17 +1157,16 @@
       </div>
     </div>
 
-    <!-- Fall Guys Live 3D Stage Lobby (3D Bean Interactive in Background!) -->
+    <!-- Fall Guys Live 3D Stage Lobby (Clean Kahoot-Style Role Split + 3-Step Host Wizard + Student Waiting Lobby) -->
     <div class="fg-stage" id="startOverlay">
       <div class="fg-topbar">
         <div class="fg-id-group">
-          <div class="best-bar" id="playerBadge">👤 讀取學生身份中...</div>
+          <div class="best-bar" id="playerBadge">👤 讀取身份中...</div>
           <div class="best-bar" id="bestScoreBadge">🏆 最高紀錄：0 分</div>
         </div>
         <nav class="fg-nav-tabs" id="fgLobbyTabs" role="tablist" aria-label="派對大廳分頁">
-          <button type="button" class="fg-tab active" data-fgtab="lobby" role="tab" aria-selected="true">🎪 派對大廳</button>
+          <button type="button" class="fg-tab active" data-fgtab="lobby" role="tab" aria-selected="true">🎪 課堂大廳</button>
           <button type="button" class="fg-tab" data-fgtab="wardrobe" role="tab" aria-selected="false">👕 換裝衣櫃</button>
-          <button type="button" class="fg-tab" data-fgtab="show" role="tab" aria-selected="false">🗺️ 關卡行程</button>
         </nav>
         <div class="fg-id-group">
           <a href="index.html" class="icon-btn" title="返回音樂大廳">← 主頁</a>
@@ -1082,7 +1177,7 @@
         <div class="fg-hero-col">
           <div class="fg-brand-tag">
             <h1>🎪 糖豆人音樂派對 3D</h1>
-            <p>課堂大廳開場 · 自訂題庫與鎖定關卡地形 · 50 人即時同場！</p>
+            <p id="lobbyHeroSub">課堂開場 · 自訂題庫與鎖定地形 · 全班即時同場搶答！</p>
           </div>
           <button type="button" class="fg-spin-hint" id="btnSpinHop">
             <span>👆 左右拖曳 360° 旋轉人物 · 點一下試跳揮手</span>
@@ -1090,34 +1185,204 @@
         </div>
 
         <aside class="fg-side-panel" aria-label="大廳設定面板">
-          <!-- Tab 1: Lobby & Room Creation / Join -->
+          <!-- Tab 1: Clean Role Picker -> Teacher 3-Step Wizard OR Student Waiting Lobby -->
           <div class="fg-panel-pane active" data-fgpane="lobby">
-            <div class="fg-pane-title">
-              <span>🚪 派對房間（開房／輸入房號）</span>
-              <button type="button" class="fg-link-btn" id="btnNewRoom">🎲 開新房</button>
-            </div>
-            <p class="fg-pane-sub">老師開房後投影房號或 QR，學生進場先在大廳等候，老師確認題庫與規則後才開始。</p>
-            <div class="room-row">
-              <input type="text" id="roomCodeInput" class="room-input" value="" placeholder="6碼房號" maxlength="12" aria-label="房間代碼" />
-              <button type="button" class="share-btn" id="btnShareLobby">🔗 複製連結</button>
-              <button type="button" class="share-btn" id="btnToggleQr">📱 QR</button>
-            </div>
-            <div class="fg-qr-box" id="lobbyQrWrap">
-              <img id="lobbyQrImg" alt="掃碼加入 3D 派對房間" />
-              <small>用 iPad 相機掃碼，免打房號直接進大廳</small>
+            <!-- View A: First-Screen Role Split -->
+            <div id="rolePickerView">
+              <div class="fg-pane-title"><span>👋 請選擇你的課堂角色</span></div>
+              <p class="fg-pane-sub">老師負責選題庫、鎖定關卡並投影大廳；學生輸入房號或掃 QR 等候開賽。</p>
+              <div class="role-grid">
+                <button type="button" class="role-card teacher-card" id="btnRoleTeacher">
+                  <span class="role-ico">🎓</span>
+                  <strong>老師主持開房</strong>
+                  <span>① 揀題庫／AI草稿<br/>② 揀地形同秒數<br/>③ 投影房號等人開波</span>
+                </button>
+                <button type="button" class="role-card" id="btnRoleStudent">
+                  <span class="role-ico">🎮</span>
+                  <strong>學生加入房間</strong>
+                  <span>輸入 6 碼房號或掃 QR<br/>先在大廳換裝試跳<br/>等老師一按即開賽</span>
+                </button>
+              </div>
+              <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+                <span class="cpb-sub" id="lobbyModeSummary">🟦 蜂巢地磚（課堂鎖定模式）</span>
+                <button type="button" class="fg-link-btn" id="btnEnterWorld">🎪 自由樂園試玩</button>
+              </div>
             </div>
 
-            <div class="picker-label"><span>👥 同場人數規模</span></div>
-            <div class="seg-grid-4" id="crowdPicker">
-              <button type="button" class="seg-btn active" data-crowd="50">🏟️ 50人</button>
-              <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
-              <button type="button" class="seg-btn" data-crowd="12">🤖 12人</button>
-              <button type="button" class="seg-btn" data-crowd="0">👤 僅真人</button>
+            <!-- View B: Teacher 3-Step Kahoot-Style Wizard -->
+            <div id="teacherWizardView" style="display:none;">
+              <div class="tw-steps" id="twStepBar">
+                <span class="tw-step-pill active" data-twstep="1">① 揀題庫</span>
+                <span class="tw-step-pill" data-twstep="2">② 地形秒數</span>
+                <span class="tw-step-pill" data-twstep="3">③ 投影大廳</span>
+              </div>
+
+              <!-- Teacher Step 1: Quiz Selection / AI Draft -->
+              <div class="tw-pane active" id="twStep1">
+                <div class="fg-pane-title">
+                  <span>📚 ① 選擇課堂題庫</span>
+                  <button type="button" class="fg-link-btn" id="btnTwRefreshQuizzes">🔄 重整</button>
+                </div>
+                <div class="cpb-actions">
+                  <button type="button" class="cpb-btn sky" id="btnTwNewQuiz">➕ 手寫題庫</button>
+                  <button type="button" class="cpb-btn" id="btnTwAiDraft">🤖 貼上 AI 草稿</button>
+                  <button type="button" class="cpb-btn" id="btnTwAiTokens">🔑 AI 權杖</button>
+                </div>
+                <div class="tw-quiz-scroll" id="twQuizList">
+                  <div class="cpb-sub">讀取老師題庫中⋯（未登入老師帳號也可先選下方內建備用題庫）</div>
+                </div>
+                <label class="rule-card rule-toggle" style="padding:6px 10px;">
+                  <span>📦 改用內建後備題庫（無自訂題庫時）</span>
+                  <input type="checkbox" id="twUseBuiltinChk" checked />
+                </label>
+                <div id="twFallbackTopicWrap" class="seg-grid-3">
+                  <button type="button" class="seg-btn active" data-twtopic="mixed">🎵 綜合</button>
+                  <button type="button" class="seg-btn" data-twtopic="notes">🎼 視譜</button>
+                  <button type="button" class="seg-btn" data-twtopic="rhythm">🥁 節奏</button>
+                  <button type="button" class="seg-btn" data-twtopic="ear">🎹 聽力</button>
+                  <button type="button" class="seg-btn" data-twtopic="terms">🎭 術語</button>
+                </div>
+                <div class="cpb-actions" style="justify-content:space-between; margin-top:2px;">
+                  <button type="button" class="cpb-btn" id="btnTwBackRole">← 換身份</button>
+                  <button type="button" class="cpb-btn primary" id="btnTwToStep2">下一步：地形與秒數 →</button>
+                </div>
+              </div>
+
+              <!-- Teacher Step 2: Terrain & Timer (Advanced collapsed by default!) -->
+              <div class="tw-pane" id="twStep2">
+                <div class="fg-pane-title">
+                  <span>🗺️ ② 選擇鎖定地形與每題秒數</span>
+                  <button type="button" class="fg-link-btn" id="btnTwPresetMix">🎡 五關預設</button>
+                </div>
+                <div class="mode-grid" id="lobbyModePicker">
+                  <button type="button" class="mode-card-btn active" data-mode="tiles"><strong>🟦 蜂巢地磚</strong><span>最多 9 選</span></button>
+                  <button type="button" class="mode-card-btn" data-mode="piano"><strong>🎹 巨型琴鍵</strong><span>13 鍵鋼琴</span></button>
+                  <button type="button" class="mode-card-btn" data-mode="gates"><strong>🚪 擺錘音門</strong><span>4 選衝關</span></button>
+                  <button type="button" class="mode-card-btn" data-mode="turntable"><strong>💿 黑膠轉盤</strong><span>4 扇區旋轉</span></button>
+                  <button type="button" class="mode-card-btn" data-mode="freeze"><strong>🥁 四島鼓陣</strong><span>4 島搶位</span></button>
+                  <button type="button" class="mode-card-btn" data-mode="crown"><strong>👑 金字塔山</strong><span>登頂搶音球</span></button>
+                </div>
+                <div class="stage-list" id="twStageList"></div>
+                <div class="cpb-actions">
+                  <button type="button" class="cpb-btn" id="btnTwAddStage">➕ 增加下一關</button>
+                </div>
+
+                <div class="picker-label"><span>⏱ 每題時限（鎖定秒數）</span></div>
+                <div class="seg-grid-4" id="twTimePills">
+                  <button type="button" class="seg-btn active" data-twsec="0">依預設</button>
+                  <button type="button" class="seg-btn" data-twsec="10">10 秒</button>
+                  <button type="button" class="seg-btn" data-twsec="15">15 秒</button>
+                  <button type="button" class="seg-btn" data-twsec="20">20 秒</button>
+                </div>
+
+                <div class="seg-grid-2" id="twAdvancePills" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <button type="button" class="seg-btn active" data-twauto="1">⏭ 自動換題</button>
+                  <button type="button" class="seg-btn" data-twauto="0">👆 主持按「下一題」</button>
+                </div>
+
+                <details class="tw-advanced">
+                  <summary>⚙ 進階規則（已預設最佳課堂設定，點擊展開）</summary>
+                  <div class="rules-grid" style="margin-bottom:6px;">
+                    <label class="rule-card">
+                      <span>✨ 揭曉秒數</span>
+                      <select id="twRevealSec">
+                        <option value="0">依預設</option>
+                        <option value="2">2 秒</option>
+                        <option value="3">3 秒</option>
+                        <option value="5">5 秒</option>
+                      </select>
+                    </label>
+                    <label class="rule-card rule-toggle">
+                      <span>⚡ 越玩越快</span>
+                      <input type="checkbox" id="twEscalate" />
+                    </label>
+                    <label class="rule-card rule-toggle">
+                      <span>🔀 題目隨機</span>
+                      <input type="checkbox" id="twShuffleQ" />
+                    </label>
+                    <label class="rule-card rule-toggle">
+                      <span>🎲 選項隨機</span>
+                      <input type="checkbox" id="twShuffleOpt" checked />
+                    </label>
+                    <label class="rule-card rule-toggle" style="grid-column:span 2;">
+                      <span>🏆 顯示即時排行榜</span>
+                      <input type="checkbox" id="twShowBoard" checked />
+                    </label>
+                  </div>
+                  <div class="picker-label"><span>👥 場內人數規模（預設僅真人）</span></div>
+                  <div class="seg-grid-4" id="crowdPicker">
+                    <button type="button" class="seg-btn active" data-crowd="0">👤 僅真人</button>
+                    <button type="button" class="seg-btn" data-crowd="12">🤖 12人</button>
+                    <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
+                    <button type="button" class="seg-btn" data-crowd="50">🏟️ 50人</button>
+                  </div>
+                </details>
+
+                <div class="cpb-actions" style="justify-content:space-between;">
+                  <button type="button" class="cpb-btn" id="btnTwBackToStep1">← 上一步</button>
+                  <button type="button" class="cpb-btn primary" id="btnTwOpenLobby">建立房間並投影大廳 →</button>
+                </div>
+              </div>
+
+              <!-- Teacher Step 3: Clean Projection Lobby (Giant Code + QR + Live Roster + Big START!) -->
+              <div class="tw-pane" id="twStep3">
+                <div class="proj-code-card">
+                  <div>
+                    <div style="font-size:0.7rem;color:#94a3b8;font-weight:800;">課堂房號（學生輸入或掃 QR）</div>
+                    <div class="proj-code-val" id="twProjCode">------</div>
+                  </div>
+                  <div class="cpb-actions">
+                    <button type="button" class="cpb-btn" id="btnNewRoom">🎲 換新房</button>
+                    <button type="button" class="cpb-btn sky" id="btnShareLobby">🔗 複製</button>
+                    <button type="button" class="cpb-btn" id="btnToggleQr" style="display:none;">📱 QR</button>
+                  </div>
+                </div>
+                <div class="fg-qr-box show" id="lobbyQrWrap" style="margin:0;">
+                  <img id="lobbyQrImg" alt="掃碼加入 3D 派對房間" />
+                  <small>學生用 iPad 掃碼直接進大廳換裝等候</small>
+                </div>
+                <div class="cpb-head">
+                  <strong style="font-size:0.8rem;" id="twProjCount">👥 已入場同學：0 位</strong>
+                  <span class="cpb-pill" id="twProjSummary">🟦 蜂巢地磚</span>
+                </div>
+                <div class="proj-roster-wall" id="twProjRoster">
+                  <span class="cpb-sub">等候同學掃碼或輸入房號加入⋯</span>
+                </div>
+                <button type="button" class="tw-cta-big" id="btnTwStartShow">▶ 開始第 1 關！（全班即時開賽）</button>
+                <div class="cpb-actions" style="justify-content:space-between;">
+                  <button type="button" class="cpb-btn" id="btnTwBackToStep2">← 修改設定</button>
+                  <button type="button" class="cpb-btn" id="btnTwReviewQuiz" style="display:none;">✏️ 審核題庫為 Ready</button>
+                </div>
+              </div>
             </div>
 
-            <div class="fg-show-summary">
-              <span id="lobbyModeSummary">🟦 蜂巢地磚生存戰（大廳等候開賽）</span>
-              <button type="button" class="fg-link-btn" id="btnGoShowTab">選擇地形 →</button>
+            <!-- View C: Student Join & Clean Waiting Lobby -->
+            <div id="studentLobbyView" style="display:none;">
+              <div id="stuJoinBox">
+                <div class="fg-pane-title">
+                  <span>🎮 加入課堂房間</span>
+                  <button type="button" class="fg-link-btn" id="btnStuBackRole">← 換身份</button>
+                </div>
+                <p class="fg-pane-sub">輸入老師投影幕上的 6 碼房號，入場後在大廳換裝等候老師開始。</p>
+                <div class="room-row" style="margin:8px 0;">
+                  <input type="text" id="roomCodeInput" class="room-input" value="" placeholder="輸入 6 碼房號" maxlength="12" aria-label="房間代碼" />
+                </div>
+                <button type="button" class="tw-cta-big" id="btnStuJoinRoom">🚪 加入課堂大廳</button>
+              </div>
+
+              <div id="stuWaitBox" class="stu-wait-card" style="display:none;">
+                <div class="cpb-head">
+                  <strong id="stuWaitTitle" style="font-size:0.96rem;">⏳ 等候老師開始⋯</strong>
+                  <span class="cpb-pill" id="stuWaitCode">房號 ------</span>
+                </div>
+                <div class="cpb-sub" id="stuWaitStage">第 1 關地形準備中，老師一按開始就會自動跳進 3D 舞台！</div>
+                <div style="font-size:0.76rem;font-weight:800;color:#0369a1;" id="stuWaitCount">👥 目前大廳共 1 位同學</div>
+                <div class="proj-roster-wall" id="stuWaitRoster"></div>
+                <div class="cpb-actions" style="justify-content:space-between;">
+                  <button type="button" class="cpb-btn sky" id="btnStuOpenWardrobe">👕 趁開賽前去換裝</button>
+                  <button type="button" class="cpb-btn" id="btnStuLeaveRoom">← 切換房間</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1181,47 +1446,11 @@
             </div>
           </div>
 
-          <!-- Tab 3: Show & Arena Selector -->
-          <div class="fg-panel-pane" data-fgpane="show">
-            <div class="fg-pane-title"><span>🗺️ 選擇開場關卡地形</span></div>
-            <p class="fg-pane-sub">預設一整場約 10 題都在同一場景（蜂巢磚），題目輪流覆蓋視譜、節奏、聽力、術語。開賽前可改地形、題型或題數；開賽後不能中途換場景。五關行程要先點選才會用。</p>
-            <div class="mode-grid" id="lobbyModePicker">
-              <button type="button" class="mode-card-btn active" data-mode="tiles">
-                <strong>🟦 蜂巢地磚生存戰</strong>
-                <span>最多 9 格高空懸浮答案牌地磚，踩踏發聲！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="piano">
-                <strong>🎹 巨型琴鍵階梯賽</strong>
-                <span>13 鍵雙層高低差巨型鋼琴，錯鍵沉入雲海！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="gates">
-                <strong>🚪 峽谷擺錘音門衝關</strong>
-                <span>4 道音樂拱門＋擺錘大槌與加速帶！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="turntable">
-                <strong>💿 黑膠轉盤離心戰</strong>
-                <span>旋轉黑膠四扇區搶答，逆風保位！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="freeze">
-                <strong>🥁 四島彩虹橋搶位戰</strong>
-                <span>4 座浮空音樂鼓島＋十字彩虹橋！</span>
-              </button>
-              <button type="button" class="mode-card-btn" data-mode="crown">
-                <strong>👑 金字塔皇冠山丘</strong>
-                <span>三層黃金金字塔登頂＋收集目標音符球！</span>
-              </button>
-              <button type="button" class="mode-card-btn span-full" data-mode="mix">
-                <strong>🎡 綜藝五關預設行程（五關依序切換，每關鎖定單一地形）</strong>
-                <span>第 1 關蜂巢磚 → 第 2 關巨型琴鍵 → 第 3 關音門 → 第 4 關轉盤 → 第 5 關金字塔</span>
-              </button>
-            </div>
-          </div>
         </aside>
       </div>
 
-      <div class="fg-bottom-bar">
-        <div></div>
-        <button type="button" class="fg-play-btn" id="btnEnterWorld"><span>🚪 進入派對大廳（等候開始）</span></button>
+      <div class="fg-bottom-bar" style="display:none;">
+        <button type="button" id="btnGoShowTab">選擇地形</button>
       </div>
     </div>
 
@@ -1794,7 +2023,9 @@
     const stage = document.getElementById('gameStage');
     const canvas = document.getElementById('glCanvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isCompactGpu = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+      || Math.min(window.innerWidth || 1280, window.innerHeight || 800) <= 920;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactGpu ? 1.5 : 2));
     renderer.setSize(stage.clientWidth || window.innerWidth, stage.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1814,8 +2045,9 @@
     const sunLight = new THREE.DirectionalLight(0xffe2b8, 1.05);
     sunLight.position.set(16, 28, 12);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 2048;
-    sunLight.shadow.mapSize.height = 2048;
+    const shadowRes = isCompactGpu ? 1024 : 2048;
+    sunLight.shadow.mapSize.width = shadowRes;
+    sunLight.shadow.mapSize.height = shadowRes;
     sunLight.shadow.camera.near = 4;
     sunLight.shadow.camera.far = 90;
     const dCam = 34;
@@ -2082,7 +2314,7 @@
       model.traverse((o) => {
         if (!o.isMesh) return;
         o.frustumCulled = false;
-        o.castShadow = true;
+        o.castShadow = isCompactGpu ? Boolean(slot.isMe) : true;
       });
       model.scale.setScalar(pack.fit.scale);
       model.position.set(pack.fit.x, pack.fit.y, pack.fit.z);
@@ -2148,59 +2380,62 @@
       const loader = new THREE.GLTFLoader();
       ANIMAL_SPECIES.forEach((species) => {
         animalPack[species] = { clips: {}, idleScene: null, fit: null, ready: false };
-        ['idle', 'walk', 'jump'].forEach((clip) => {
-          loader.load('models/animal-pack/' + species + '-' + clip + '.glb', (gltf) => {
-            const pack = animalPack[species];
-            if (gltf.animations && gltf.animations[0]) {
-              const anim = gltf.animations[0].clone();
-              anim.name = clip;
-              pack.clips[clip] = anim;
+        loader.load('models/animal-pack/' + species + '.glb', (gltf) => {
+          const pack = animalPack[species];
+          const anims = Array.isArray(gltf.animations) ? gltf.animations : [];
+          ['idle', 'walk', 'jump'].forEach((clipName, idx) => {
+            const found = anims.find((a) => String(a.name || '').toLowerCase() === clipName)
+              || anims.find((a) => String(a.name || '').toLowerCase().includes(clipName))
+              || anims[idx];
+            if (found) {
+              const anim = found.clone();
+              anim.name = clipName;
+              pack.clips[clipName] = anim;
             }
-            if (clip === 'idle' && gltf.scene) {
-              const sceneObj = gltf.scene;
-              sceneObj.traverse((o) => {
-                if (!o.isMesh) return;
-                o.castShadow = false;
-                o.receiveShadow = false;
-                // Skinned bounds are not the raw geometry box. Culling from that box hides the body.
-                o.frustumCulled = false;
-                const mats = Array.isArray(o.material) ? o.material : [o.material];
-                mats.forEach((mat) => {
-                  if (!mat || !mat.emissive) return;
-                  mat.emissive.setHex(0x2a211c);
-                  mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.14);
-                });
+          });
+          if (gltf.scene) {
+            const sceneObj = gltf.scene;
+            sceneObj.traverse((o) => {
+              if (!o.isMesh) return;
+              o.castShadow = false;
+              o.receiveShadow = false;
+              // Skinned bounds are not the raw geometry box. Culling from that box hides the body.
+              o.frustumCulled = false;
+              const mats = Array.isArray(o.material) ? o.material : [o.material];
+              mats.forEach((mat) => {
+                if (!mat || !mat.emissive) return;
+                mat.emissive.setHex(0x2a211c);
+                mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.14);
               });
-              if (gltf.animations && gltf.animations[0]) {
-                const pose = new THREE.AnimationMixer(sceneObj);
-                pose.clipAction(gltf.animations[0]).play();
-                pose.update(0);
-              }
-              // Three applies the root scale twice: once through the bone matrices and
-              // again through the mesh world matrix. The posed body is ~9mm, and a linear
-              // fit (or multiplying the 0.01 armature by 100) blows it up to hundreds of
-              // metres and swallows the camera. Visible size tracks the square of this scale.
-              const box = measureSkinnedBox(sceneObj);
-              const h = box.max.y - box.min.y;
-              if (!(h > 0.002 && h < 4)) return;
-              const span = PARTY_SHIBA_HEIGHT / h;
-              const scale = Math.sqrt(span);
-              pack.fit = {
-                scale,
-                x: -((box.min.x + box.max.x) * 0.5) * span,
-                y: -box.min.y * span,
-                z: -((box.min.z + box.max.z) * 0.5) * span
-              };
-              pack.idleScene = sceneObj;
+            });
+            const idleClip = pack.clips.idle || anims[0];
+            if (idleClip) {
+              const pose = new THREE.AnimationMixer(sceneObj);
+              pose.clipAction(idleClip).play();
+              pose.update(0);
             }
-            if (pack.idleScene && pack.clips.idle) {
-              pack.ready = true;
-              partyShibaSlots.forEach((slot) => {
-                if (normalizeSpecies(slot.species) === species) mountRiggedAnimal(slot);
-              });
-            }
-          }, undefined, () => {});
-        });
+            // Three applies the root scale twice: once through the bone matrices and
+            // again through the mesh world matrix. Visible size tracks the square of this scale.
+            const box = measureSkinnedBox(sceneObj);
+            const h = box.max.y - box.min.y;
+            if (!(h > 0.002 && h < 4)) return;
+            const span = PARTY_SHIBA_HEIGHT / h;
+            const scale = Math.sqrt(span);
+            pack.fit = {
+              scale,
+              x: -((box.min.x + box.max.x) * 0.5) * span,
+              y: -box.min.y * span,
+              z: -((box.min.z + box.max.z) * 0.5) * span
+            };
+            pack.idleScene = sceneObj;
+          }
+          if (pack.idleScene && pack.clips.idle) {
+            pack.ready = true;
+            partyShibaSlots.forEach((slot) => {
+              if (normalizeSpecies(slot.species) === species) mountRiggedAnimal(slot);
+            });
+          }
+        }, undefined, () => {});
       });
     }
     loadAnimalPack();
@@ -2361,6 +2596,24 @@
       aura.visible = false;
       root.add(aura);
 
+      let playerRing = null;
+      if (isMe) {
+        playerRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.86, 0.065, 8, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        playerRing.rotation.x = Math.PI / 2;
+        playerRing.position.y = 0.06;
+        const playerOutline = new THREE.Mesh(
+          new THREE.TorusGeometry(0.95, 0.032, 6, 28),
+          new THREE.MeshBasicMaterial({ color: 0x3b0764, transparent: true, opacity: 0.72, depthWrite: false })
+        );
+        playerOutline.position.set(0, 0, -0.01);
+        playerRing.add(playerOutline);
+        playerRing.visible = false;
+        root.add(playerRing);
+      }
+
       const nameSprite = makeNameSprite(name, isMe);
       root.add(nameSprite);
 
@@ -2373,7 +2626,7 @@
       root.add(emoteSprite);
 
       return {
-        root, bodyGroup, blob, aura, nameSprite, emoteSprite,
+        root, bodyGroup, blob, aura, playerRing, nameSprite, emoteSprite,
         hatType: hatType || 'none',
         patternType: curPattern,
         faceType: curFace,
@@ -2482,94 +2735,277 @@
     const playRoot = new THREE.Group();
     scene.add(waitRoot);
 
-    function addSurvivalIsland(parent, colors, withTrees) {
+    let campfireLight = null;
+    let campfireFlame = null;
+
+    function addWaitIsland(parent) {
       const sea = new THREE.Mesh(
         new THREE.CircleGeometry(168, 40),
-        new THREE.MeshStandardMaterial({ color: colors.sea, roughness: 0.42, metalness: 0.04 })
+        new THREE.MeshStandardMaterial({ color: 0x3fb5d6, roughness: 0.42, metalness: 0.04 })
       );
       sea.rotation.x = -Math.PI / 2;
       sea.position.y = -0.55;
       const sand = new THREE.Mesh(
         new THREE.RingGeometry(METRICS.islandRadius - 3.1, METRICS.islandRadius + 4.4, 64),
-        new THREE.MeshStandardMaterial({ color: colors.sand, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
+        new THREE.MeshStandardMaterial({ color: 0xf1d99a, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
       );
       sand.rotation.x = -Math.PI / 2;
       sand.position.y = -0.06;
       sand.receiveShadow = true;
       const grass = new THREE.Mesh(
         new THREE.CylinderGeometry(METRICS.islandRadius - 1.15, METRICS.islandRadius - 2.4, 1.2, 64),
-        new THREE.MeshStandardMaterial({ color: colors.grass, roughness: 0.9, metalness: 0 })
+        new THREE.MeshStandardMaterial({ color: 0x56b83e, roughness: 0.9, metalness: 0 })
       );
       grass.position.y = -0.62;
       grass.receiveShadow = true;
       grass.castShadow = false;
       parent.add(sea, sand, grass);
-      if (!withTrees) return;
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.86 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.78 });
-      for (let i = 0; i < 7; i++) {
-        const ang = (i / 7) * Math.PI * 2 + 0.4;
-        const dist = METRICS.islandRadius - 6.5;
+
+      // Outer-rim props ONLY (center stays completely open for 50 students; zero portals/obstacles)
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.88 });
+      const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.8 });
+      const pineMat = new THREE.MeshStandardMaterial({ color: 0x227a3a, roughness: 0.82 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 });
+      const tuftMat = new THREE.MeshStandardMaterial({ color: 0x4ca936, roughness: 0.88 });
+
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + 0.35;
+        const dist = METRICS.islandRadius - 5.4;
         const g = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.35, 8), trunkMat);
-        trunk.position.y = 0.68;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.4, 8), trunkMat);
+        trunk.position.y = 0.7;
         trunk.castShadow = true;
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), leafMat);
-        crown.position.y = 1.95;
-        crown.castShadow = true;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), leafMat);
-        puff.position.set(0.72, 1.55, 0.15);
-        puff.castShadow = true;
-        g.add(trunk, crown, puff);
+        g.add(trunk);
+        if (i % 2 === 0) {
+          // Round-canopy tree
+          const crown = new THREE.Mesh(new THREE.SphereGeometry(1.18, 12, 10), canopyMat);
+          crown.position.y = 2.0;
+          crown.castShadow = true;
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), canopyMat);
+          puff.position.set(0.72, 1.58, 0.15);
+          puff.castShadow = true;
+          g.add(crown, puff);
+        } else {
+          // Low-poly rounded pine tree
+          const tier1 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.75, 10), pineMat);
+          tier1.position.y = 1.75;
+          tier1.castShadow = true;
+          const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.88, 1.45, 10), pineMat);
+          tier2.position.y = 2.75;
+          tier2.castShadow = true;
+          g.add(tier1, tier2);
+        }
         g.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
-        g.scale.setScalar(1.15 + (i % 3) * 0.18);
+        g.scale.setScalar(1.1 + (i % 3) * 0.16);
         parent.add(g);
+
+        // Smooth grey boulder + grass tuft beside outer rim
+        if (i % 2 === 0) {
+          const rockAng = ang + 0.24;
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75 + (i % 3) * 0.14, 0), rockMat);
+          rock.position.set(Math.cos(rockAng) * (dist + 0.5), 0.34, Math.sin(rockAng) * (dist + 0.5));
+          rock.scale.set(1.25, 0.72, 1.05);
+          rock.rotation.set(0.2, i * 0.8, 0.1);
+          rock.castShadow = true;
+          rock.receiveShadow = true;
+          parent.add(rock);
+        }
+        const tuftAng = ang - 0.18;
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.52, 6), tuftMat);
+        tuft.position.set(Math.cos(tuftAng) * (dist - 0.8), 0.24, Math.sin(tuftAng) * (dist - 0.8));
+        parent.add(tuft);
       }
+
+      // Cozy outer-rim campfire (stone ring + crossed logs + warm glow)
+      const fireAng = 2.35;
+      const fireDist = METRICS.islandRadius - 6.2;
+      const camp = new THREE.Group();
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.94 });
+      for (let s = 0; s < 8; s++) {
+        const sa = (s / 8) * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), stoneMat);
+        st.position.set(Math.cos(sa) * 0.95, 0.16, Math.sin(sa) * 0.95);
+        st.scale.set(1.1, 0.75, 1.0);
+        camp.add(st);
+      }
+      const logMat = new THREE.MeshStandardMaterial({ color: 0x6b3f1d, roughness: 0.9 });
+      for (let l = 0; l < 2; l++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.35, 7), logMat);
+        log.position.y = 0.22;
+        log.rotation.z = Math.PI / 2;
+        log.rotation.y = l * (Math.PI / 2) + 0.3;
+        camp.add(log);
+      }
+      const flameOuter = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.98, 7),
+        new THREE.MeshBasicMaterial({ color: 0xff8c24 })
+      );
+      flameOuter.position.y = 0.65;
+      const flameInner = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 0.62, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      flameInner.position.y = 0.56;
+      campfireFlame = new THREE.Group();
+      campfireFlame.add(flameOuter, flameInner);
+      camp.add(campfireFlame);
+      campfireLight = new THREE.PointLight(0xffa040, 1.35, 16, 1.8);
+      campfireLight.position.set(0, 1.35, 0);
+      camp.add(campfireLight);
+      camp.position.set(Math.cos(fireAng) * fireDist, 0, Math.sin(fireAng) * fireDist);
+      parent.add(camp);
     }
-    addSurvivalIsland(waitRoot, { grass: 0x3eae32, sand: 0xf0d078, sea: 0x1aa4c9 }, true);
-    addSurvivalIsland(playRoot, { grass: 0x2f8a3a, sand: 0xe2b15a, sea: 0x147896 }, false);
+
+    const playDeckMat = new THREE.MeshStandardMaterial({ color: 0x6f55c9, roughness: 0.84, metalness: 0.04 });
+    const playRimMat = new THREE.MeshStandardMaterial({
+      color: 0xff7a2f, emissive: 0xff6a1a, emissiveIntensity: 0.34, roughness: 0.58, metalness: 0.06
+    });
+    const playSeaMat = new THREE.MeshStandardMaterial({ color: 0x2c1e5c, roughness: 0.65, metalness: 0.05 });
+
+    function addPlayStage(parent) {
+      // Lower sunset cloud sea / stylized void far below so falling feels gentle & cartoon-like
+      const lowerSea = new THREE.Mesh(new THREE.CircleGeometry(180, 40), playSeaMat);
+      lowerSea.rotation.x = -Math.PI / 2;
+      lowerSea.position.y = -8.5;
+      parent.add(lowerSea);
+
+      // Soft pastel clouds ringing below the stage
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffede4, emissive: 0xffb38a, emissiveIntensity: 0.14, roughness: 0.92
+      });
+      for (let c = 0; c < 18; c++) {
+        const ca = (c / 18) * Math.PI * 2;
+        const cr = METRICS.islandRadius + 10 + (c % 3) * 11;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (c % 4) * 1.4, 10, 8), cloudMat);
+        puff.position.set(Math.cos(ca) * cr, -5.8 - (c % 2) * 1.6, Math.sin(ca) * cr);
+        puff.scale.set(1.65, 0.52, 1.25);
+        parent.add(puff);
+      }
+
+      // Main rich-colored stage platform + glowing warm lava-orange rim
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(METRICS.islandRadius - 0.8, METRICS.islandRadius - 2.6, 1.6, 64),
+        playDeckMat
+      );
+      deck.position.y = -0.82;
+      deck.receiveShadow = true;
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(METRICS.islandRadius - 0.7, 0.62, 10, 72),
+        playRimMat
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -0.05;
+      parent.add(deck, rim);
+
+      // Warm glowing sun near horizon for sunset chase energy
+      const sunsetSun = new THREE.Mesh(
+        new THREE.CircleGeometry(18, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffd28a, fog: false })
+      );
+      sunsetSun.position.set(0, 16, -152);
+      parent.add(sunsetSun);
+    }
+
+    addWaitIsland(waitRoot);
+    addPlayStage(playRoot);
+
+    const PLAY_BIOMES = {
+      tiles: {
+        floor: 0x6f55c9, rim: 0xff7a2f, rimEmissive: 0xff6a1a, sea: 0x2c1e5c,
+        fog: 0xc98a86, fogDensity: 0.0085, bg: 0x3b2f9e,
+        skyTop: '#3b2f9e', skyBot: '#ff9a5a',
+        hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.72, sun: 0xffc48a, sunI: 1.12
+      },
+      piano: {
+        floor: 0x2b7da8, rim: 0x38bdf8, rimEmissive: 0x0284c7, sea: 0x164e63,
+        fog: 0x93c5fd, fogDensity: 0.0075, bg: 0x1d4ed8,
+        skyTop: '#1e3a8a', skyBot: '#67e8f9',
+        hemiSky: 0xbae6fd, hemiGround: 0xe0f2fe, hemi: 0.78, sun: 0xffe8c2, sunI: 1.06
+      },
+      gates: {
+        floor: 0x2c7a5b, rim: 0x4ade80, rimEmissive: 0x16a34a, sea: 0x134e4a,
+        fog: 0x86c9a8, fogDensity: 0.008, bg: 0x14532d,
+        skyTop: '#14532d', skyBot: '#86efac',
+        hemiSky: 0xbbf7d0, hemiGround: 0xfef08a, hemi: 0.76, sun: 0xffe4b5, sunI: 1.08
+      },
+      turntable: {
+        floor: 0x8b4f8c, rim: 0xf472b6, rimEmissive: 0xdb2777, sea: 0x3b0764,
+        fog: 0xd6a4c4, fogDensity: 0.0082, bg: 0x581c87,
+        skyTop: '#581c87', skyBot: '#f9a8d4',
+        hemiSky: 0xf5d0fe, hemiGround: 0xfde68a, hemi: 0.74, sun: 0xffd1a9, sunI: 1.1
+      },
+      freeze: {
+        floor: 0x4b5fc2, rim: 0xfacc15, rimEmissive: 0xca8a04, sea: 0x1e1b4b,
+        fog: 0xb8a8dc, fogDensity: 0.0082, bg: 0x312e81,
+        skyTop: '#312e81', skyBot: '#fda4af',
+        hemiSky: 0xd8b4fe, hemiGround: 0xfef08a, hemi: 0.74, sun: 0xffd5a5, sunI: 1.08
+      },
+      crown: {
+        floor: 0x5b3a6e, rim: 0xff6b2b, rimEmissive: 0xea580c, sea: 0x27143b,
+        fog: 0xc97b63, fogDensity: 0.009, bg: 0x311b52,
+        skyTop: '#311b52', skyBot: '#fb923c',
+        hemiSky: 0xd8b4fe, hemiGround: 0xfdba74, hemi: 0.7, sun: 0xffb870, sunI: 1.15
+      }
+    };
 
     const SCENE_LOOK = {
       wait: {
-        fog: 0x8ec8ea, fogDensity: 0.0048, bg: 0x1f7fe0,
-        skyTop: '#1f7fe0', skyBot: '#d7f4ff',
-        hemiSky: 0xbfe6ff, hemiGround: 0xf2d7a8, hemi: 0.82,
-        sun: 0xffe2b8, sunI: 1.05, pitch: 0.56, dist: 21.5
+        fog: 0xbfe9f7, fogDensity: 0.005, bg: 0x3aa6ee,
+        skyTop: '#3aa6ee', skyBot: '#c9f0ff',
+        hemiSky: 0xbfe6ff, hemiGround: 0xf2d7a8, hemi: 0.85,
+        sun: 0xffe2b8, sunI: 0.98, pitch: 0.54, dist: 21.0
       },
       play: {
-        fog: 0xc48472, fogDensity: 0.011, bg: 0x3a2d86,
-        skyTop: '#3a2d86', skyBot: '#ff8d4a',
-        hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.7,
-        sun: 0xffc48a, sunI: 1.12, pitch: 0.3, dist: 13.2
+        ...PLAY_BIOMES.tiles,
+        pitch: 0.3, dist: 13.2
       }
     };
-    function applySceneLook(kind) {
-      const look = SCENE_LOOK[kind] || SCENE_LOOK.wait;
+    const SKY_TEX_CACHE = {};
+    function getSkyGradientTexture(topCss, bottomCss) {
+      const key = `${topCss}|${bottomCss}`;
+      if (!SKY_TEX_CACHE[key]) {
+        SKY_TEX_CACHE[key] = makeSkyGradientTexture(topCss, bottomCss);
+      }
+      return SKY_TEX_CACHE[key];
+    }
+    function applySceneLook(kind, modeKey) {
+      const look = kind === 'play'
+        ? { ...(PLAY_BIOMES[modeKey] || PLAY_BIOMES.tiles), pitch: SCENE_LOOK.play.pitch, dist: SCENE_LOOK.play.dist }
+        : SCENE_LOOK.wait;
       scene.fog.color.setHex(look.fog);
       scene.fog.density = look.fogDensity;
       scene.background.setHex(look.bg);
-      skyMat.map = makeSkyGradientTexture(look.skyTop, look.skyBot);
-      skyMat.map.needsUpdate = true;
+      skyMat.map = getSkyGradientTexture(look.skyTop, look.skyBot);
       skyMat.needsUpdate = true;
       hemiLight.color.setHex(look.hemiSky);
       hemiLight.groundColor.setHex(look.hemiGround);
       hemiLight.intensity = look.hemi;
       sunLight.color.setHex(look.sun);
       sunLight.intensity = look.sunI;
+      if (kind === 'play') {
+        playDeckMat.color.setHex(look.floor);
+        playRimMat.color.setHex(look.rim);
+        playRimMat.emissive.setHex(look.rimEmissive);
+        playSeaMat.color.setHex(look.sea);
+      }
     }
-    function setWorldScene(kind) {
+    function setWorldScene(kind, modeKey) {
       const next = kind === 'play' ? 'play' : 'wait';
-      if (state.visualScene === next) return;
+      const biome = modeKey || state.effectiveMode || 'tiles';
+      const changedScene = state.visualScene !== next;
+      const changedBiome = next === 'play' && state.visualBiome !== biome;
+      if (!changedScene && !changedBiome) return;
       state.visualScene = next;
       if (next === 'play') {
+        state.visualBiome = biome;
         if (waitRoot.parent) scene.remove(waitRoot);
         if (!playRoot.parent) scene.add(playRoot);
       } else {
         if (playRoot.parent) scene.remove(playRoot);
         if (!waitRoot.parent) scene.add(waitRoot);
       }
-      applySceneLook(next);
-      if (state.started) {
+      applySceneLook(next, biome);
+      if (changedScene && state.started) {
         state.camPitch = SCENE_LOOK[next].pitch;
         state.camDist = SCENE_LOOK[next].dist;
       }
@@ -2802,7 +3238,8 @@
 
         arenaTiles.push({
           x, z, baseX: x, label, freq: Logic.labelToFreq(label, idx),
-          isCorrect: label === ans, sideMat, mesh: tileGroup, sign, dropped: false, dropVel: 0
+          isCorrect: label === ans, sideMat, topMat, mesh: tileGroup, sign,
+          dropped: false, dropVel: 0, pressAnim: 0, wobbleTimer: 0
         });
       }
     }
@@ -3178,8 +3615,8 @@
     const initMode = Logic.MODE_CONFIG[urlModeParam] ? urlModeParam : 'tiles';
     const initTopic = Logic.TOPIC_META[urlParams.get('topic')] ? urlParams.get('topic') : 'mixed';
     const initLevel = Logic.LEVEL_META[urlParams.get('level')] ? urlParams.get('level') : 'auto';
-    const initCrowdParam = parseInt(urlParams.get('crowd') || '50', 10);
-    const initCrowd = [0, 12, 30, 50].includes(initCrowdParam) ? initCrowdParam : 50;
+    const initCrowdParam = parseInt(urlParams.get('crowd') || '0', 10);
+    const initCrowd = [0, 12, 30, 50].includes(initCrowdParam) ? initCrowdParam : 0;
     const initStages = initMode === 'free'
       ? []
       : (initMode === 'mix'
@@ -3200,6 +3637,11 @@
 
     const state = {
       started: false,
+      roomConnected: false,
+      uiRole: 'picker',
+      teacherStep: 1,
+      hostProjectionMode: false,
+      latestLobbyPlayers: [],
       hasEnteredOnce: false,
       lobbyTab: 'lobby',
       lobbySpinYaw: 0.25,
@@ -3267,6 +3709,7 @@
       activePortal: null,
       camYaw: 0, targetCamYaw: 0, camPitch: 0.56, camDist: 21.5,
       visualScene: 'wait',
+      visualBiome: 'tiles',
       camDragging: false, lastDragX: 0, lastDragY: 0
     };
 
@@ -3497,6 +3940,7 @@
       const betweenBar = document.getElementById('stageBetweenBanner');
       const hostLobbyActs = document.getElementById('lobbyWaitHostActions');
       const stuLobbyActs = document.getElementById('lobbyWaitStudentActions');
+      document.body.classList.toggle('room-waiting', Boolean(state.started && rPhase === 'lobby'));
 
       if (!state.started) {
         if (lobbyBar) lobbyBar.classList.remove('show');
@@ -3757,7 +4201,7 @@
           const doneModal = document.getElementById('showDoneModal');
           if (doneModal) doneModal.classList.add('hidden');
         } else {
-          setWorldScene('play');
+          setWorldScene('play', roundInfo.effectiveMode);
         }
         if (roundInfo.roomPhase === 'done' && state.doneModalShownSeq !== ms.seq) {
           state.doneModalShownSeq = ms.seq;
@@ -3824,7 +4268,7 @@
       } else if (state.effectiveMode === 'crown') {
         buildCrownArena(ch.orbs);
       }
-      setWorldScene('play');
+      setWorldScene('play', roundInfo.effectiveMode);
       if (layoutChanged && roundInfo.questionIndex !== 0) {
         triggerStageFlyover(roundInfo, false);
       }
@@ -3869,11 +4313,24 @@
           }
           if (!tile.isCorrect) {
             tile.dropped = true;
+            tile.wobbleTimer = 0.28;
+            tile.sideMat.color.setHex(0x64748b);
+            tile.sideMat.emissive.setHex(0x000000);
+            tile.sideMat.emissiveIntensity = 0;
+            if (tile.topMat) {
+              tile.topMat.color.setHex(0x94a3b8);
+              tile.topMat.emissive.setHex(0x000000);
+            }
             tile.sign.visible = false;
           } else {
+            tile.pressAnim = 1.15;
             tile.sideMat.color.setHex(0x10b981);
             tile.sideMat.emissive.setHex(0x059669);
-            tile.sideMat.emissiveIntensity = 0.45;
+            tile.sideMat.emissiveIntensity = 0.52;
+            if (tile.topMat) {
+              tile.topMat.emissive.setHex(0x10b981);
+              tile.topMat.emissiveIntensity = 0.22;
+            }
             if (onThis) playerSafe = true;
           }
         });
@@ -3885,7 +4342,10 @@
         if (playerSafe) {
           state.streak += 1;
           const gain = addScore(150);
-          sfxOk(); spawnBurst(player.x, player.y + 1.5, player.z, 20);
+          sfxOk(); spawnBurst(player.x, player.y + 1.5, player.z, 28);
+          player.vy = Math.max(player.vy, 7.2);
+          player.danceTimer = 1.4;
+          player.danceType = 3;
           showBanner(`🎉 地磚生存成功！+${gain} 分`, 'ok');
           popBotCelebrations();
         } else {
@@ -4427,8 +4887,11 @@
       const fresh = makeFreshWorldRoomCode();
       document.getElementById('roomCodeInput').value = fresh;
       document.getElementById('roomTagMini').textContent = fresh;
+      const projEl = document.getElementById('twProjCode');
+      if (projEl) projEl.textContent = fresh;
       try { sessionStorage.setItem('ncWorld3dRoomCode', fresh); } catch (e) {}
       refreshLobbyQr();
+      if (state.roomConnected) pollWorldSync(true);
       showBanner(`🎲 已開啟新房間：${fresh}`, 'info');
     });
     document.getElementById('btnToggleQr').addEventListener('click', () => {
@@ -4526,23 +4989,20 @@
       const btn = e.target.closest('[data-mode]');
       if (!btn) return;
       const chosen = btn.dataset.mode;
-      const nextStages = chosen === 'mix'
-        ? Logic.buildMixPresetStages([])
-        : (chosen === 'free' ? [] : [{
-            mode: chosen,
-            questionIds: state.selectedQuizDetail ? state.selectedQuizDetail.items.map(i => i.id) : [],
-            questionCount: state.selectedQuizDetail && state.selectedQuizDetail.items.length ? state.selectedQuizDetail.items.length : DEFAULT_Q
-          }]);
+      if (chosen === 'mix') {
+        pendingStages = Logic.buildMixPresetStages(pendingQuizMeta.id ? pendingQuizMeta.items : []);
+      } else if (chosen === 'free') {
+        pendingStages = [];
+      } else {
+        if (!pendingStages.length) pendingStages = [{ mode: chosen, questionIds: [], questionCount: DEFAULT_Q }];
+        else pendingStages[0].mode = chosen;
+      }
       state.modeState.phase = chosen === 'free' ? 'free' : 'lobby';
       state.modeState.mode = chosen === 'mix' ? 'tiles' : chosen;
-      state.modeState.stages = nextStages;
+      state.modeState.stages = pendingStages;
       pendingModalMode = chosen;
-      pendingStages = nextStages.map((st) => ({
-        mode: st.mode,
-        questionIds: (st.questionIds || []).slice(),
-        questionCount: st.questionCount
-      }));
       document.querySelectorAll('#lobbyModePicker .mode-card-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderTeacherWizardStages();
       syncQuickDockSelection();
       syncLobbyModeSummary();
     });
@@ -4553,9 +5013,227 @@
       document.querySelectorAll('#crowdPicker .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
     });
 
+    // =========================================================================
+    // 8A. KAHOOT-STYLE ROLE SPLIT, 3-STEP TEACHER WIZARD & STUDENT WAITING LOBBY
+    // =========================================================================
+    function setUiRole(role) {
+      state.uiRole = role || 'picker';
+      document.getElementById('rolePickerView').style.display = state.uiRole === 'picker' ? 'block' : 'none';
+      document.getElementById('teacherWizardView').style.display = state.uiRole === 'teacher' ? 'block' : 'none';
+      document.getElementById('studentLobbyView').style.display = state.uiRole === 'student' ? 'block' : 'none';
+      setLobbyTab('lobby');
+      if (state.uiRole === 'teacher') {
+        setTeacherStep(state.teacherStep || 1);
+        fetchTeacherQuizzes();
+      }
+    }
+
+    function setTeacherStep(step) {
+      state.teacherStep = Math.max(1, Math.min(3, Number(step) || 1));
+      document.querySelectorAll('#twStepBar .tw-step-pill').forEach((el) => {
+        const s = Number(el.dataset.twstep);
+        el.classList.toggle('active', s === state.teacherStep);
+        el.classList.toggle('done', s < state.teacherStep);
+      });
+      [1, 2, 3].forEach((n) => {
+        const pane = document.getElementById('twStep' + n);
+        if (pane) pane.classList.toggle('active', n === state.teacherStep);
+      });
+      if (state.teacherStep === 1) renderTeacherWizardQuizzes();
+      if (state.teacherStep === 2) renderTeacherWizardStages();
+      if (state.teacherStep === 3) {
+        const code = getActiveRoomCode();
+        document.getElementById('roomCodeInput').value = code;
+        document.getElementById('roomTagMini').textContent = code;
+        document.getElementById('twProjCode').textContent = code;
+        const qrWrap = document.getElementById('lobbyQrWrap');
+        if (qrWrap) qrWrap.classList.add('show');
+        refreshLobbyQr();
+        syncTeacherStep3Summary();
+        renderLobbyRosterWalls(state.latestLobbyPlayers);
+      }
+    }
+
+    function readWizardSettings() {
+      const activeTimeBtn = document.querySelector('#twTimePills .seg-btn.active');
+      const activeAutoBtn = document.querySelector('#twAdvancePills .seg-btn.active');
+      return Logic.normalizeWorldSettings({
+        roundSec: activeTimeBtn ? Number(activeTimeBtn.dataset.twsec) : 0,
+        revealSec: Number(document.getElementById('twRevealSec').value) || 0,
+        escalate: document.getElementById('twEscalate').checked,
+        shuffleQuestions: document.getElementById('twShuffleQ').checked,
+        shuffleOptions: document.getElementById('twShuffleOpt').checked,
+        showLeaderboard: document.getElementById('twShowBoard').checked,
+        autoAdvance: activeAutoBtn ? (activeAutoBtn.dataset.twauto !== '0') : true,
+        crowdTarget: state.targetCrowd
+      });
+    }
+
+    function renderTeacherWizardQuizzes() {
+      const host = document.getElementById('twQuizList');
+      if (!host) return;
+      const useBuiltin = document.getElementById('twUseBuiltinChk').checked;
+      document.getElementById('twFallbackTopicWrap').style.display = useBuiltin ? 'grid' : 'none';
+      if (!teacherQuizzesCache.length) {
+        host.innerHTML = '<div class="cpb-sub">尚無已儲存個人題庫；點上方「➕ 手寫題庫」或「🤖 貼上 AI 草稿」，或先勾選下方內建備用題庫。</div>';
+        return;
+      }
+      host.innerHTML = teacherQuizzesCache.map((q) => {
+        const isSel = !useBuiltin && pendingQuizMeta.id === q.id;
+        const badgeCls = q.status === 'ready' ? 'ready' : 'draft';
+        const badgeTxt = q.status === 'ready' ? '✅ Ready' : '⚠️ 草稿';
+        return `<div class="tw-quiz-row ${isSel ? 'active' : ''}" data-twq-pick="${escWorldHtml(q.id)}">` +
+          `<div><strong>${escWorldHtml(q.title)}</strong> <span class="cpb-pill ${badgeCls}">${badgeTxt}</span> <span style="color:#64748b;">(${q.count || 0}題)</span></div>` +
+          `<button type="button" class="cpb-btn" data-twq-edit="${escWorldHtml(q.id)}" style="padding:3px 8px;">✏️ 審核</button>` +
+          `</div>`;
+      }).join('');
+    }
+
+    function renderTeacherWizardStages() {
+      const host = document.getElementById('twStageList');
+      if (!host) return;
+      if (!pendingStages.length) pendingStages = [{ mode: 'tiles', questionIds: [], questionCount: DEFAULT_Q }];
+      const firstMode = pendingStages[0].mode;
+      document.querySelectorAll('#lobbyModePicker .mode-card-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === firstMode);
+      });
+      host.innerHTML = pendingStages.map((st, idx) => {
+        const mCfg = Logic.MODE_CONFIG[st.mode] || Logic.MODE_CONFIG.tiles;
+        const qCountText = (pendingQuizMeta.id && st.questionIds && st.questionIds.length)
+          ? `${st.questionIds.length} 題`
+          : `${st.questionCount || DEFAULT_Q} 題`;
+        return `<div class="stage-row">` +
+          `<span class="stage-idx">第 ${idx + 1} 關</span>` +
+          `<span style="flex:1;">${mCfg.name}</span>` +
+          `<span class="cpb-pill">${qCountText}</span>` +
+          (pendingStages.length > 1
+            ? `<button type="button" class="cpb-btn danger" data-twstage-del="${idx}" style="padding:2px 7px;">✕</button>`
+            : '') +
+          `</div>`;
+      }).join('');
+    }
+
+    function syncTeacherStep3Summary() {
+      const stages = pendingStages.length ? pendingStages : Logic.resolveStagesForModeState(state.modeState);
+      const firstCfg = Logic.MODE_CONFIG[stages[0] ? stages[0].mode : 'tiles'] || Logic.MODE_CONFIG.tiles;
+      const settings = readWizardSettings();
+      const useBuiltin = document.getElementById('twUseBuiltinChk').checked || !pendingQuizMeta.id;
+      const isDraft = !useBuiltin && pendingQuizMeta.id && pendingQuizMeta.status !== 'ready';
+      const sumEl = document.getElementById('twProjSummary');
+      const secTxt = settings.roundSec > 0 ? `${settings.roundSec}s/題` : '預設秒數';
+      sumEl.textContent = isDraft
+        ? `⚠️ 草稿「${pendingQuizMeta.title}」須先審核`
+        : `${stages.length > 1 ? `共${stages.length}關·` : ''}${firstCfg.short} · ${secTxt}`;
+      sumEl.className = 'cpb-pill' + (isDraft ? ' draft' : (!useBuiltin ? ' ready' : ''));
+      const startBtn = document.getElementById('btnTwStartShow');
+      if (startBtn) {
+        startBtn.disabled = isDraft;
+        startBtn.textContent = isDraft
+          ? '⚠️ 草稿題庫不可開賽（請先點下方審核為 Ready）'
+          : `▶ 開始第 1 關！（${firstCfg.short} · 鎖定地形）`;
+      }
+      const revBtn = document.getElementById('btnTwReviewQuiz');
+      if (revBtn) revBtn.style.display = isDraft ? '' : 'none';
+    }
+
+    function renderLobbyRosterWalls(playersList) {
+      const list = Array.isArray(playersList) ? playersList : [];
+      state.latestLobbyPlayers = list;
+      const nonHostStudents = list.filter(p => !p.isHost);
+      const chipsHtml = list.length
+        ? list.map(p => `<span class="roster-chip">${escWorldHtml(p.avatar || '🎵')} ${escWorldHtml(p.name || '同學')}${p.isHost ? ' ⭐' : ''}</span>`).join('')
+        : '<span class="cpb-sub">等候同學掃碼或輸入房號加入⋯</span>';
+      const projCount = document.getElementById('twProjCount');
+      const projRoster = document.getElementById('twProjRoster');
+      if (projCount) projCount.textContent = `👥 已入場同學：${nonHostStudents.length} 位（房內共 ${list.length} 人）`;
+      if (projRoster) projRoster.innerHTML = chipsHtml;
+
+      const stuCount = document.getElementById('stuWaitCount');
+      const stuRoster = document.getElementById('stuWaitRoster');
+      if (stuCount) stuCount.textContent = `👥 目前大廳共 ${Math.max(1, list.length)} 位成員`;
+      if (stuRoster) stuRoster.innerHTML = chipsHtml;
+
+      const ms = state.modeState;
+      const stages = Logic.resolveStagesForModeState(ms);
+      const firstCfg = Logic.MODE_CONFIG[stages[0] ? stages[0].mode : 'tiles'] || Logic.MODE_CONFIG.tiles;
+      const stuStage = document.getElementById('stuWaitStage');
+      if (stuStage) {
+        stuStage.textContent = `第 1 關預告：${firstCfg.name}${ms.quizTitle ? `（${ms.quizTitle}）` : ''} · 老師一按開始即同步進場！`;
+      }
+    }
+
+    function enterActiveArenaFromLobby(asHostProjection) {
+      if (!partyShibaGeo) {
+        const splash = document.getElementById('bootSplash');
+        if (splash) {
+          splash.classList.remove('done');
+          if (partyShibaLoadFailed) splash.classList.add('is-error');
+        }
+        return;
+      }
+      unlockAudio();
+      const room = getActiveRoomCode();
+      document.getElementById('roomTagMini').textContent = room;
+      state.hasEnteredOnce = true;
+      state.started = true;
+      state.roomConnected = true;
+      state.kicked = false;
+      state.authBlocked = false;
+      state.activeRoundKey = '';
+      state.lastFlyoverMode = '';
+      state.hostProjectionMode = Boolean(asHostProjection);
+      document.body.classList.toggle('host-projection', state.hostProjectionMode);
+      if (state.hostProjectionMode) {
+        state.camPitch = 0.88;
+        state.camDist = 31;
+      }
+      lobbyPodiumGroup.visible = false;
+      document.body.classList.remove('in-lobby');
+      document.getElementById('startOverlay').classList.add('hidden');
+      const effFirst = state.modeState.mode === 'free' ? 'tiles' : (Logic.resolveStagesForModeState(state.modeState)[0]?.mode || 'tiles');
+      const sp = Logic.computeSpawnSlot(mySlotIndex, effFirst);
+      player.x = sp.x; player.y = state.hostProjectionMode ? 0.5 : 7.2; player.z = sp.z;
+      player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = sp.yaw;
+      player.danceTimer = 0;
+      reconcileBotPool();
+      renderLeaderboards();
+      syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+    }
+
+    function returnToWaitingLobbyCleanly() {
+      state.started = false;
+      state.hostProjectionMode = false;
+      document.body.classList.remove('host-projection', 'stage-playing', 'room-waiting');
+      document.body.classList.add('in-lobby');
+      setWorldScene('wait');
+      hideStageLoadCard();
+      lobbyPodiumGroup.visible = true;
+      clearModeArena();
+      document.getElementById('partyPrompt').classList.add('is-hidden');
+      document.getElementById('showDoneModal').classList.add('hidden');
+      syncClassroomPhaseOverlays(null);
+      player.x = 0; player.y = 0.46; player.z = 0;
+      player.vx = 0; player.vy = 0; player.vz = 0;
+      player.danceType = 4; player.danceTimer = 1.6;
+      document.getElementById('startOverlay').classList.remove('hidden');
+      if (state.uiRole === 'teacher' || state.isHost) {
+        setUiRole('teacher');
+        setTeacherStep(3);
+      } else {
+        setUiRole('student');
+        document.getElementById('stuJoinBox').style.display = 'none';
+        document.getElementById('stuWaitBox').style.display = 'flex';
+        document.getElementById('stuWaitCode').textContent = '房號 ' + getActiveRoomCode();
+      }
+    }
+
     function returnToLobbyShowcase(tab) {
       state.started = false;
+      state.hostProjectionMode = false;
+      document.body.classList.remove('host-projection', 'stage-playing', 'room-waiting');
       document.body.classList.add('in-lobby');
+      setWorldScene('wait');
+      hideStageLoadCard();
       lobbyPodiumGroup.visible = true;
       clearModeArena();
       syncClassroomPhaseOverlays(null);
@@ -4568,50 +5246,257 @@
     document.getElementById('btnOpenLobby').addEventListener('click', () => returnToLobbyShowcase('wardrobe'));
     document.getElementById('btnLobbyStudentWardrobe').addEventListener('click', () => returnToLobbyShowcase('wardrobe'));
     document.getElementById('btnLobbyShareQr').addEventListener('click', () => {
-      returnToLobbyShowcase('lobby');
-      const wrap = document.getElementById('lobbyQrWrap');
-      if (wrap) wrap.classList.add('show');
-      refreshLobbyQr();
+      returnToWaitingLobbyCleanly();
     });
 
-    document.getElementById('btnEnterWorld').addEventListener('click', () => {
-      if (!partyShibaGeo) {
-        const splash = document.getElementById('bootSplash');
-        if (splash) {
-          splash.classList.remove('done');
-          if (partyShibaLoadFailed) splash.classList.add('is-error');
+    // Role Split Buttons
+    document.getElementById('btnRoleTeacher').addEventListener('click', () => {
+      unlockAudio();
+      setUiRole('teacher');
+      setTeacherStep(1);
+    });
+    document.getElementById('btnRoleStudent').addEventListener('click', () => {
+      unlockAudio();
+      setUiRole('student');
+      document.getElementById('stuJoinBox').style.display = 'block';
+      document.getElementById('stuWaitBox').style.display = 'none';
+      if (!urlRoom) document.getElementById('roomCodeInput').value = '';
+    });
+    document.getElementById('btnTwBackRole').addEventListener('click', () => {
+      state.roomConnected = false;
+      setUiRole('picker');
+    });
+    document.getElementById('btnStuBackRole').addEventListener('click', () => {
+      state.roomConnected = false;
+      setUiRole('picker');
+    });
+
+    // Teacher Wizard Step 1 Controls
+    document.getElementById('btnTwRefreshQuizzes').addEventListener('click', fetchTeacherQuizzes);
+    document.getElementById('btnTwNewQuiz').addEventListener('click', () => {
+      openQuizBankModal();
+      openQuizInEditor({ title: '', brief: '', status: 'draft', items: [] });
+    });
+    document.getElementById('btnTwAiDraft').addEventListener('click', () => {
+      openQuizBankModal();
+      document.getElementById('aiImportBox').style.display = 'flex';
+    });
+    document.getElementById('btnTwAiTokens').addEventListener('click', () => {
+      openQuizBankModal();
+      document.getElementById('aiTokenBox').style.display = 'flex';
+      fetchQuizTokens();
+    });
+    document.getElementById('twUseBuiltinChk').addEventListener('change', (e) => {
+      if (e.target.checked) pendingQuizMeta = { id: '', title: '', status: '', items: [] };
+      renderTeacherWizardQuizzes();
+    });
+    document.getElementById('twFallbackTopicWrap').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-twtopic]');
+      if (!btn) return;
+      state.modeState.topic = btn.dataset.twtopic;
+      pendingModalTopic = btn.dataset.twtopic;
+      document.querySelectorAll('#twFallbackTopicWrap .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    });
+    document.getElementById('twQuizList').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-twq-edit]');
+      const row = e.target.closest('[data-twq-pick]');
+      if (editBtn) {
+        const q = await loadSingleTeacherQuiz(editBtn.getAttribute('data-twq-edit'));
+        if (q) { openQuizBankModal(); openQuizInEditor(q); }
+        return;
+      }
+      if (row) {
+        const q = await loadSingleTeacherQuiz(row.getAttribute('data-twq-pick'));
+        if (!q) return;
+        state.selectedQuizDetail = q;
+        pendingQuizMeta = { id: q.id, title: q.title, status: q.status, items: q.items };
+        pendingStages = q.stages && q.stages.length
+          ? q.stages.map(s => ({ mode: s.mode, questionIds: s.questionIds.slice(), questionCount: s.questionIds.length }))
+          : [{ mode: 'tiles', questionIds: q.items.map(i => i.id), questionCount: q.items.length }];
+        document.getElementById('twUseBuiltinChk').checked = false;
+        renderTeacherWizardQuizzes();
+        showBanner(q.status === 'ready' ? `✅ 已選「${q.title}」` : `⚠️ 已選草稿「${q.title}」（開賽前須審核為 Ready）`, 'info');
+      }
+    });
+    document.getElementById('btnTwToStep2').addEventListener('click', () => {
+      unlockAudio();
+      setTeacherStep(2);
+    });
+
+    // Teacher Wizard Step 2 Controls
+    document.getElementById('btnTwBackToStep1').addEventListener('click', () => setTeacherStep(1));
+    document.getElementById('btnTwPresetMix').addEventListener('click', () => {
+      const useBuiltin = document.getElementById('twUseBuiltinChk').checked || !pendingQuizMeta.id;
+      pendingStages = Logic.buildMixPresetStages(useBuiltin ? [] : pendingQuizMeta.items);
+      renderTeacherWizardStages();
+      showBanner('🎡 已套用綜藝五關預設行程', 'info');
+    });
+    document.getElementById('btnTwAddStage').addEventListener('click', () => {
+      if (pendingStages.length >= 12) return;
+      const nextM = Logic.SCORED_MODES[pendingStages.length % Logic.SCORED_MODES.length];
+      pendingStages.push({ mode: nextM, questionIds: [], questionCount: DEFAULT_Q });
+      if (pendingQuizMeta.id && pendingQuizMeta.items.length) {
+        pendingStages = distributeQuizItemsAcrossStages(pendingStages, pendingQuizMeta.items);
+      }
+      renderTeacherWizardStages();
+    });
+    document.getElementById('twStageList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-twstage-del]');
+      if (!del || pendingStages.length <= 1) return;
+      pendingStages.splice(Number(del.getAttribute('data-twstage-del')), 1);
+      if (pendingQuizMeta.id && pendingQuizMeta.items.length) {
+        pendingStages = distributeQuizItemsAcrossStages(pendingStages, pendingQuizMeta.items);
+      }
+      renderTeacherWizardStages();
+    });
+    document.getElementById('twTimePills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-twsec]');
+      if (!btn) return;
+      document.querySelectorAll('#twTimePills .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    });
+    document.getElementById('twAdvancePills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-twauto]');
+      if (!btn) return;
+      document.querySelectorAll('#twAdvancePills .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+    });
+    document.getElementById('btnTwOpenLobby').addEventListener('click', async () => {
+      unlockAudio();
+      const settings = readWizardSettings();
+      const useBuiltin = document.getElementById('twUseBuiltinChk').checked || !pendingQuizMeta.id;
+      const stages = pendingStages.length ? pendingStages : [{ mode: 'tiles', questionIds: [], questionCount: DEFAULT_Q }];
+      const code = getActiveRoomCode();
+      document.getElementById('roomCodeInput').value = code;
+      state.modeState = Object.assign({}, state.modeState, {
+        phase: 'lobby',
+        mode: stages[0].mode,
+        stages: stages,
+        quizId: useBuiltin ? '' : pendingQuizMeta.id,
+        quizTitle: useBuiltin ? '' : pendingQuizMeta.title,
+        quizStatus: useBuiltin ? '' : pendingQuizMeta.status,
+        settings: settings,
+        epochMs: 0,
+        questionEpochMs: 0,
+        seed: Logic.hashSeed(code + '_' + Date.now())
+      });
+      state.roomConnected = true;
+      setTeacherStep(3);
+      await pollWorldSync(true);
+      if (worldHostApi && !state.localRound) {
+        await sendWorldHostAction('configure_lobby', {
+          mode: stages[0].mode,
+          topic: state.modeState.topic,
+          stages: stages,
+          quizId: useBuiltin ? '' : pendingQuizMeta.id,
+          clearQuiz: useBuiltin,
+          settings: settings
+        });
+      }
+    });
+
+    // Teacher Wizard Step 3 Controls (Projection Lobby -> Loading Card -> Play Stage!)
+    document.getElementById('btnTwBackToStep2').addEventListener('click', () => setTeacherStep(2));
+    document.getElementById('btnTwReviewQuiz').addEventListener('click', async () => {
+      if (!pendingQuizMeta.id) return;
+      const q = await loadSingleTeacherQuiz(pendingQuizMeta.id);
+      if (q) { openQuizBankModal(); openQuizInEditor(q); }
+    });
+    document.getElementById('btnTwStartShow').addEventListener('click', async () => {
+      unlockAudio();
+      const settings = readWizardSettings();
+      const useBuiltin = document.getElementById('twUseBuiltinChk').checked || !pendingQuizMeta.id;
+      const stages = pendingStages.length ? pendingStages : [{ mode: 'tiles', questionIds: [], questionCount: DEFAULT_Q }];
+      if (!useBuiltin && pendingQuizMeta.status !== 'ready') {
+        showBanner('⚠️ 草稿題庫不可開賽，請先審核為 Ready！', 'err');
+        return;
+      }
+      let startedRemote = false;
+      if (worldHostApi && state.roomConnected && !state.localRound) {
+        const res = await sendWorldHostAction('start_show', {
+          quizId: useBuiltin ? '' : pendingQuizMeta.id,
+          useBuiltin: useBuiltin,
+          topic: state.modeState.topic,
+          stages: stages,
+          settings: settings,
+          resetScores: true,
+          startDelayMs: Logic.STAGE_LOAD_MS || 1600
+        });
+        if (res && res.ok) {
+          startedRemote = true;
+        } else if (res && !res.networkError) {
+          return;
+        } else {
+          state.localRound = true;
         }
+      }
+      if (!startedRemote) {
+        const now = Date.now() + state.clockOffsetMs;
+        const readyAt = now + (Logic.STAGE_LOAD_MS || 1600);
+        state.score = 0;
+        state.streak = 0;
+        state.modeState = Object.assign({}, state.modeState, {
+          phase: 'playing',
+          mode: stages[0].mode,
+          stages: stages,
+          stageIndex: 0,
+          questionIndex: 0,
+          quizSnapshot: (!useBuiltin && state.selectedQuizDetail)
+            ? { id: state.selectedQuizDetail.id, title: state.selectedQuizDetail.title, items: state.selectedQuizDetail.items }
+            : null,
+          settings: settings,
+          epochMs: readyAt,
+          questionEpochMs: readyAt,
+          seed: (Math.random() * 0xffffffff) >>> 0,
+          seq: (state.modeState.seq || 1) + 1
+        });
+      }
+      // Teacher enters clean Panoramic Projection Mode with 1.6s Loading Title Card!
+      enterActiveArenaFromLobby(true);
+      showBanner('🎥 老師投影模式已啟動！全班同步開賽！', 'ok');
+    });
+
+    // Student Join & Waiting Lobby Controls
+    function joinStudentRoomLobby(rawCode) {
+      const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
+      if (code.length < 3) {
+        showBanner('請輸入老師投影幕上的房號（至少 3 碼）', 'err');
         return;
       }
       unlockAudio();
-      const room = getActiveRoomCode();
-      document.getElementById('roomCodeInput').value = room;
-      document.getElementById('roomTagMini').textContent = room;
-      state.hasEnteredOnce = true;
-      // Enter into classroom lobby (NOT starting timer/questions until host clicks Start!)
-      if (state.modeState.mode !== 'free' && state.modeState.phase !== 'playing') {
-        state.modeState.phase = 'lobby';
-        state.modeState.epochMs = 0;
-        state.modeState.questionEpochMs = 0;
-      }
-      state.modeState.seed = state.modeState.seed || Logic.hashSeed(room);
-      state.started = true;
+      document.getElementById('roomCodeInput').value = code;
+      document.getElementById('roomTagMini').textContent = code;
+      document.getElementById('stuWaitCode').textContent = '房號 ' + code;
+      document.getElementById('stuJoinBox').style.display = 'none';
+      document.getElementById('stuWaitBox').style.display = 'flex';
+      state.uiRole = 'student';
+      state.roomConnected = true;
       state.kicked = false;
       state.authBlocked = false;
-      state.activeRoundKey = '';
-      state.lastFlyoverMode = '';
-      lobbyPodiumGroup.visible = false;
-      document.body.classList.remove('in-lobby');
-      document.getElementById('startOverlay').classList.add('hidden');
-      const sp = Logic.computeSpawnSlot(mySlotIndex, state.modeState.mode === 'free' ? 'tiles' : state.modeState.mode);
-      player.x = sp.x; player.y = 7.2; player.z = sp.z;
-      player.vx = 0; player.vy = 0; player.vz = 0; player.yaw = sp.yaw;
-      player.danceTimer = 0;
-      reconcileBotPool();
-      renderLeaderboards();
-      syncClassroomPhaseOverlays(Logic.computeSyncedRound(state.modeState, Date.now() + state.clockOffsetMs));
+      pollWorldSync(true);
+    }
+    document.getElementById('btnStuJoinRoom').addEventListener('click', () => {
+      joinStudentRoomLobby(document.getElementById('roomCodeInput').value);
+    });
+    document.getElementById('btnStuOpenWardrobe').addEventListener('click', () => setLobbyTab('wardrobe'));
+    document.getElementById('btnStuLeaveRoom').addEventListener('click', () => {
+      state.roomConnected = false;
+      document.getElementById('stuJoinBox').style.display = 'block';
+      document.getElementById('stuWaitBox').style.display = 'none';
+    });
+
+    // Quick Free-Explore Preview Button
+    document.getElementById('btnEnterWorld').addEventListener('click', () => {
+      state.modeState.phase = 'free';
+      state.modeState.mode = 'free';
+      state.modeState.stages = [];
+      enterActiveArenaFromLobby(false);
       pollWorldSync(true);
     });
+
+    // Auto-open Student Waiting Lobby if invited via QR / URL (?room=XXXX)
+    if (urlRoom.length >= 3) {
+      setUiRole('student');
+      joinStudentRoomLobby(urlRoom);
+    }
 
     // =========================================================================
     // 8B. CLASSROOM SHOW SETUP MODAL (LOCKED STAGES + KAHOOT-STYLE RULES)
@@ -5028,7 +5913,7 @@
     document.getElementById('btnDoneReturnLobby').addEventListener('click', async () => {
       unlockAudio();
       document.getElementById('showDoneModal').classList.add('hidden');
-      if (worldHostApi && state.started && !state.localRound) {
+      if (worldHostApi && (state.started || state.roomConnected) && !state.localRound) {
         await sendWorldHostAction('return_lobby', {});
       } else {
         state.modeState.phase = 'lobby';
@@ -5039,6 +5924,7 @@
         state.modeState.seq = (state.modeState.seq || 1) + 1;
         state.activeRoundKey = '';
       }
+      returnToWaitingLobbyCleanly();
     });
     document.getElementById('btnCloseShowDone').addEventListener('click', () => {
       document.getElementById('showDoneModal').classList.add('hidden');
@@ -5181,6 +6067,8 @@
         }
         teacherQuizzesCache = data.quizzes || [];
         renderQuizListUI();
+        renderTeacherWizardQuizzes();
+        if (state.teacherStep === 3) syncTeacherStep3Summary();
         setQuizBankMsg(`已載入 ${teacherQuizzesCache.length} 份個人題庫。`, false);
       } catch (e) {
         setQuizBankMsg('連線題庫 API 失敗。', true);
@@ -5387,10 +6275,12 @@
     document.getElementById('btnSaveQuizReady').addEventListener('click', () => saveEditingQuiz('ready'));
 
     const fullBoardModal = document.getElementById('fullBoardModal');
-    document.getElementById('btnOpenFullBoard').addEventListener('click', () => {
+    function openFullBoardModal() {
       renderLeaderboards();
       fullBoardModal.classList.remove('hidden');
-    });
+    }
+    document.getElementById('btnOpenFullBoard').addEventListener('click', openFullBoardModal);
+    document.getElementById('btnHudBoard').addEventListener('click', openFullBoardModal);
     document.getElementById('btnCloseFullBoard').addEventListener('click', () => fullBoardModal.classList.add('hidden'));
 
     window.addEventListener('resize', () => {
@@ -5479,7 +6369,7 @@
     let lastSyncMs = 0;
 
     async function pollWorldSync(isInitialJoin) {
-      if (!state.started || !worldSyncApi || state.localRound || syncInFlight || state.kicked || state.authBlocked) return;
+      if ((!state.started && !state.roomConnected) || !worldSyncApi || state.localRound || syncInFlight || state.kicked || state.authBlocked) return;
       syncInFlight = true;
       lastSyncMs = performance.now();
       try {
@@ -5589,6 +6479,14 @@
 
         if (data.modeState) {
           applyIncomingModeState(data.modeState);
+        }
+        renderLobbyRosterWalls(data.players || []);
+
+        // Auto-launch from clean waiting lobby the instant teacher starts Stage 1!
+        if (!state.started && state.roomConnected && data.modeState && data.modeState.phase === 'playing') {
+          enterActiveArenaFromLobby(state.uiRole === 'teacher');
+        } else if (state.started && data.modeState && data.modeState.phase === 'lobby' && state.roomPhase !== 'lobby') {
+          returnToWaitingLobbyCleanly();
         }
 
         const selfId = state.serverPlayerId || myClientId;
@@ -5905,7 +6803,13 @@
       let spinYawOffset = 0;
 
       if (animal && animal.mixer) {
-        hopY = 0;
+        if (state.visualScene === 'wait' && !airborne && speed < 0.35 && char.danceTimer <= 0) {
+          const beatPhase = nowMs * 0.001 * (100 / 60) * Math.PI + (phaseOffset || 0);
+          hopY = Math.abs(Math.sin(beatPhase)) * 0.055;
+          tiltX = Math.sin(beatPhase) * 0.04;
+        } else {
+          hopY = 0;
+        }
       } else if (char.tumbleTimer > 0) {
         spinYawOffset = char.tumbleTimer * 16.0;
         tiltX = Math.sin(nowMs * 0.03) * 0.85;
@@ -5952,8 +6856,13 @@
         char.model.blob.visible = true;
         char.model.blob.position.y = (groundY - (char.y + hopY)) + 0.03;
         char.model.blob.scale.setScalar(Math.max(0.42, 1 - (char.y - groundY) * 0.08));
+        if (char.model.playerRing) {
+          char.model.playerRing.visible = Boolean(state.started && !state.hostProjectionMode);
+          char.model.playerRing.position.y = (groundY - (char.y + hopY)) + 0.06;
+        }
       } else {
         char.model.blob.visible = false;
+        if (char.model.playerRing) char.model.playerRing.visible = false;
       }
 
       if (char.isMe) {
@@ -6008,8 +6917,8 @@
         refreshFeaturedRigs();
       }
 
-      const syncIntervalMs = remotePlayers.size > 20 ? 550 : 400;
-      if (state.started && now - lastSyncMs >= syncIntervalMs) {
+      const syncIntervalMs = state.started ? (remotePlayers.size > 20 ? 550 : 400) : 1000;
+      if ((state.started || state.roomConnected) && now - lastSyncMs >= syncIntervalMs) {
         pollWorldSync(false);
       }
 
@@ -6104,7 +7013,13 @@
         } else {
           hideStageLoadCard();
           if (rInfo.roomPhase === 'lobby') setWorldScene('wait');
-          else setWorldScene('play');
+          else setWorldScene('play', rInfo.effectiveMode);
+        }
+        if (state.visualScene === 'wait' && campfireLight && campfireFlame) {
+          const ft = now * 0.001;
+          const fl = 0.88 + Math.sin(ft * 9.5) * 0.14 + Math.cos(ft * 15.3) * 0.08;
+          campfireLight.intensity = 1.3 * fl;
+          campfireFlame.scale.set(1, fl, 1);
         }
         syncPortalVisibility();
 
@@ -6147,14 +7062,29 @@
           updateStandingFeedback();
         }
 
+        const halfTileHit = METRICS.tileSize * 0.52;
         arenaTiles.forEach((tile) => {
           if (tile.dropped) {
-            tile.dropVel += 24 * dt;
-            tile.mesh.position.y -= tile.dropVel * dt;
-          } else if (state.activePhase === 'countdown' && rInfo.timeLeft < 1.6 && !tile.isCorrect) {
-            tile.mesh.position.x = tile.baseX + Math.sin(now * 0.055 + tile.z) * 0.1;
+            if (tile.wobbleTimer > 0) {
+              tile.wobbleTimer = Math.max(0, tile.wobbleTimer - dt);
+              tile.mesh.position.x = tile.baseX + Math.sin(now * 0.09 + tile.z) * 0.16;
+              tile.mesh.rotation.z = Math.sin(now * 0.08 + tile.x) * 0.08;
+            } else {
+              tile.mesh.rotation.z = 0;
+              tile.dropVel += 24 * dt;
+              tile.mesh.position.y -= tile.dropVel * dt;
+            }
           } else {
-            tile.mesh.position.x = tile.baseX;
+            const stepped = Math.abs(player.x - tile.x) <= halfTileHit && Math.abs(player.z - tile.z) <= halfTileHit && player.y <= 0.9 && player.y >= -0.2;
+            const targetPress = stepped ? 0.85 : 0;
+            if (tile.pressAnim > targetPress) tile.pressAnim = Math.max(targetPress, tile.pressAnim - dt * 4.5);
+            else if (tile.pressAnim < targetPress) tile.pressAnim = Math.min(targetPress, tile.pressAnim + dt * 7.5);
+            tile.mesh.position.y = -tile.pressAnim * 0.14;
+            if (state.activePhase === 'countdown' && rInfo.timeLeft < 1.6 && !tile.isCorrect) {
+              tile.mesh.position.x = tile.baseX + Math.sin(now * 0.055 + tile.z) * 0.1;
+            } else {
+              tile.mesh.position.x = tile.baseX;
+            }
           }
         });
 
@@ -6538,6 +7468,17 @@
         _camVec.set(offsetX, camY, dist);
         _lookVec.set(offsetX, isWide ? 1.65 : 1.05, 0);
         camera.position.lerp(_camVec, Math.min(1, dt * 7));
+        camera.lookAt(_lookVec);
+      } else if (state.hostProjectionMode) {
+        // Teacher Panoramic Projection Camera: elevated view framing the entire 3D arena & all students!
+        const projDist = 31;
+        const projPitch = 0.88;
+        const camX = Math.sin(state.camYaw) * Math.cos(projPitch) * projDist;
+        const camY = Math.max(12, 2.0 + Math.sin(projPitch) * projDist);
+        const camZ = Math.cos(state.camYaw) * Math.cos(projPitch) * projDist;
+        _camVec.set(camX, camY, camZ);
+        _lookVec.set(0, 1.2, 0);
+        camera.position.lerp(_camVec, Math.min(1, dt * 6));
         camera.lookAt(_lookVec);
       } else {
         let camX = player.x + Math.sin(state.camYaw) * Math.cos(state.camPitch) * state.camDist;
