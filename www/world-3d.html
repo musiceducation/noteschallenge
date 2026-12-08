@@ -3333,6 +3333,7 @@
 
       if (roundInfo.roomPhase === 'lobby' || roundInfo.roomPhase === 'between' || roundInfo.roomPhase === 'done' || roundInfo.effectiveMode === 'free') {
         clearModeArena();
+        pullCrowdOntoDeck();
         promptWrap.classList.add('is-hidden');
         drawMiniStaff(null);
         state.currentChallenge = null;
@@ -3373,6 +3374,15 @@
       const layoutChanged = state.lastFlyoverMode !== state.effectiveMode || prevEff !== state.effectiveMode || roundInfo.questionIndex === 0;
       if (state.effectiveMode === 'tiles') {
         buildTilesArena(ch.options, ch.ans);
+        // The pit opens with the tiles. Park anyone the new hole would drop,
+        // and start each countdown on the solid ring (same idea as piano/gates).
+        const parkTiles = (ent, slot, force) => {
+          const unsupported = getSurfaceHeight(ent.x, ent.z, ent.y) === null;
+          if (force || unsupported) placeOnModeRing(ent, slot, 'tiles');
+        };
+        const forceRing = roundInfo.phase === 'countdown';
+        parkTiles(player, mySlotIndex, forceRing);
+        bots.forEach((b) => parkTiles(b, b.slotIndex, forceRing));
       } else if (state.effectiveMode === 'piano') {
         if (roundInfo.phase === 'countdown') {
           const sp = Logic.computeSpawnSlot(mySlotIndex, 'piano');
@@ -5265,62 +5275,56 @@
       }
     }
 
+    const surfaceCtx = {
+      effectiveMode: 'tiles',
+      mode: 'tiles',
+      roomPhase: 'lobby',
+      tiles: arenaTiles,
+      pianoKeys: arenaPianoStage,
+      freezeZones: arenaZones,
+      crownActive: false,
+      gatesActive: false,
+      turntableActive: false
+    };
+
     /**
      * Multi-elevation ground height query (returns null if over an abyss pit, or surface Y >= 0).
+     * One shared resolver for the local player, bots, and remote-player animation.
      */
     function getSurfaceHeight(x, z, currentY) {
-      if (Math.hypot(x, z) > METRICS.islandRadius - 0.5) return null;
-      const eff = state.effectiveMode;
+      surfaceCtx.effectiveMode = state.effectiveMode;
+      surfaceCtx.mode = state.modeState.mode;
+      surfaceCtx.roomPhase = state.roomPhase;
+      surfaceCtx.crownActive = !!crownStageObj;
+      surfaceCtx.gatesActive = arenaGates.length > 0;
+      surfaceCtx.turntableActive = !!turntableObj;
+      return Logic.resolveSurfaceHeight(x, z, currentY, surfaceCtx);
+    }
 
-      if (eff === 'tiles' && state.modeState.mode !== 'free') {
-        const halfTile = METRICS.tileSize * 0.52;
-        for (let i = 0; i < arenaTiles.length; i++) {
-          const t = arenaTiles[i];
-          if (!t.dropped && Math.abs(x - t.x) <= halfTile && Math.abs(z - t.z) <= halfTile) return 0.62;
-        }
-        // Pit only while answer tiles exist. Waiting phases clear the arena
-        // but leave effectiveMode on 'tiles', which used to open a void.
-        if (Logic.tilesPitIsOpen({
-          effectiveMode: eff,
-          mode: state.modeState.mode,
-          roomPhase: state.roomPhase,
-          tileCount: arenaTiles.length
-        }) && Math.abs(x) <= METRICS.tilePitHalf && Math.abs(z) <= METRICS.tilePitHalf) return null;
-        return 0;
-      }
+    function placeOnModeRing(ent, slot, mode) {
+      const sp = Logic.computeSpawnSlot(slot, mode);
+      ent.x = sp.x;
+      ent.z = sp.z;
+      ent.y = 0.4;
+      ent.vx = 0;
+      ent.vy = 0;
+      ent.vz = 0;
+      ent.yaw = sp.yaw;
+    }
 
-      if (eff === 'piano' && arenaPianoStage.length) {
-        const k = findStandingPianoKey(x, z);
-        if (k) {
-          if (currentY >= k.topY - 0.68) return k.topY;
-        }
-        return 0;
-      }
-
-      if (eff === 'crown' && crownStageObj) {
-        const r = Math.hypot(x, z);
-        for (let i = METRICS.crownTiers.length - 1; i >= 0; i--) {
-          const tier = METRICS.crownTiers[i];
-          if (r <= tier.radius && currentY >= tier.height - 0.72) return tier.height;
-        }
-        return 0;
-      }
-
-      if (eff === 'freeze' && arenaZones.length) {
-        for (let i = 0; i < arenaZones.length; i++) {
-          const zn = arenaZones[i];
-          if (Math.hypot(x - zn.x, z - zn.z) <= zn.radius + 0.25) return zn.topY;
-        }
-        return 0;
-      }
-
-      if (eff === 'gates' && Math.abs(x) <= 17.5 && Math.abs(z + 13.5) <= 2.1) {
-        return 0.45;
-      }
-      if (eff === 'turntable' && Math.hypot(x, z) <= METRICS.turntableRadius) {
-        return 0.36;
-      }
-      return 0;
+    function pullCrowdOntoDeck() {
+      const apply = (ent, slot) => {
+        const fix = Logic.pullOntoWaitingDeck(ent.x, ent.z, ent.y, slot);
+        if (!fix) return;
+        ent.x = fix.x;
+        ent.z = fix.z;
+        ent.y = fix.y;
+        ent.vy = fix.vy;
+        ent.vx = 0;
+        ent.vz = 0;
+      };
+      apply(player, mySlotIndex);
+      for (let i = 0; i < bots.length; i++) apply(bots[i], bots[i].slotIndex);
     }
 
     function updateStandingFeedback() {
@@ -5907,8 +5911,14 @@
 
         const dx = b.tx - b.x, dz = b.tz - b.z;
         const d = Math.hypot(dx, dz);
-        const bGround = getSurfaceHeight(b.x, b.z, b.y);
-        const onFloor = bGround !== null && b.y <= bGround + 0.08;
+        const here = getSurfaceHeight(b.x, b.z, b.y);
+        const onFloor = here !== null && b.y <= here + 0.08;
+        const pitOpen = Logic.tilesPitIsOpen({
+          effectiveMode: state.effectiveMode,
+          mode: state.modeState.mode,
+          roomPhase: state.roomPhase,
+          tileCount: arenaTiles.length
+        });
 
         if (d > 0.75 && b.tumbleTimer <= 0) {
           const sp = 8.5;
@@ -5916,10 +5926,17 @@
           b.vz += ((dz / d) * sp - b.vz) * Math.min(1, dt * 6);
           b.yaw += Logic.shortestAngleDiff(b.yaw, Math.atan2(b.vx, b.vz)) * Math.min(1, dt * 10);
 
-          // Bots jump up onto Piano Keys, Crown Pyramid tiers, and Tiles!
-          if (onFloor && (state.effectiveMode === 'piano' || state.effectiveMode === 'crown' || state.effectiveMode === 'tiles') && Math.random() < dt * 1.4) {
+          const stepX = b.x + b.vx * dt;
+          const stepZ = b.z + b.vz * dt;
+          const ahead = getSurfaceHeight(stepX, stepZ, b.y);
+          const needHop = (state.effectiveMode === 'piano' && arenaPianoStage.length > 0)
+            || (state.effectiveMode === 'crown' && crownStageObj);
+          if (Logic.shouldJumpTilePit(b.x, b.z, stepX, stepZ, here, ahead, pitOpen, onFloor && b.vy <= 0.05)) {
+            const imp = Logic.tilePitJumpImpulse(b.x, b.z, b.tx, b.tz);
+            b.vx = imp.vx; b.vz = imp.vz; b.vy = imp.vy; b.squashY = 1.25;
+          } else if (onFloor && needHop && Math.random() < dt * 1.4) {
             b.vy = 11.4; b.squashY = 1.25;
-          } else if (d > 5.0 && onFloor && Math.random() < dt * 0.25) {
+          } else if (!pitOpen && d > 5.0 && onFloor && Math.random() < dt * 0.25) {
             b.diveTimer = 0.32; b.vx = (dx / d) * 15; b.vz = (dz / d) * 15; b.vy = 5.2;
           }
         } else { b.vx *= 0.84; b.vz *= 0.84; }
@@ -5931,10 +5948,11 @@
 
         b.x += b.vx * dt; b.z += b.vz * dt;
         b.vy -= 28.5 * dt; b.y += b.vy * dt;
-        if (bGround !== null && b.y <= bGround && b.vy <= 0 && b.y > bGround - 2.0) { b.y = bGround; b.vy = 0; }
+        const bGround = getSurfaceHeight(b.x, b.z, b.y);
+        if (bGround !== null && b.y <= bGround && b.vy <= 0 && b.y > bGround - 2.2) { b.y = bGround; b.vy = 0; }
         if (b.y < -13) {
           const sp = Logic.computeSpawnSlot(b.slotIndex, state.effectiveMode);
-          b.x = sp.x; b.y = 4; b.z = sp.z; b.vy = 0;
+          b.x = sp.x; b.y = 4; b.z = sp.z; b.vx = 0; b.vy = 0; b.vz = 0;
         }
 
         for (let s = 0; s < SWEEPERS.length; s++) {

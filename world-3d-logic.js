@@ -1292,6 +1292,107 @@
     return (Number(c.tileCount) || 0) > 0;
   }
 
+  /**
+   * Floor Y inside the island, or null over a real abyss (island rim, or the
+   * live tiles pit). Waiting phases and an empty tile arena stay at deck 0.
+   * ctx.tiles / pianoKeys / freezeZones are the live colliders; crownActive
+   * is true only while the pyramid is built.
+   */
+  function resolveSurfaceHeight(x, z, currentY, ctx) {
+    var c = ctx || {};
+    var m = ARENA_METRICS;
+    if (Math.hypot(x, z) > m.islandRadius - 0.5) return null;
+    var eff = c.effectiveMode;
+    var y = Number(currentY);
+    if (y !== y) y = 0;
+
+    if (eff === 'tiles' && c.mode !== 'free') {
+      var tiles = c.tiles || [];
+      var halfTile = m.tileSize * 0.52;
+      for (var i = 0; i < tiles.length; i++) {
+        var t = tiles[i];
+        if (!t.dropped && Math.abs(x - t.x) <= halfTile && Math.abs(z - t.z) <= halfTile) return 0.62;
+      }
+      if (tilesPitIsOpen({
+        effectiveMode: eff,
+        mode: c.mode,
+        roomPhase: c.roomPhase,
+        tileCount: tiles.length
+      }) && Math.abs(x) <= m.tilePitHalf && Math.abs(z) <= m.tilePitHalf) return null;
+      return 0;
+    }
+
+    var keys = c.pianoKeys;
+    if (eff === 'piano' && keys && keys.length) {
+      for (var k = keys.length - 1; k >= 0; k--) {
+        var key = keys[k];
+        if (key.sunk) continue;
+        if (Math.abs(x - key.x) <= key.w * 0.52 && Math.abs(z - key.z) <= key.d * 0.52) {
+          if (y >= key.topY - 0.68) return key.topY;
+          return 0;
+        }
+      }
+      return 0;
+    }
+
+    if (eff === 'crown' && c.crownActive) {
+      var r = Math.hypot(x, z);
+      var tiers = m.crownTiers;
+      for (var ti = tiers.length - 1; ti >= 0; ti--) {
+        var tier = tiers[ti];
+        if (r <= tier.radius && y >= tier.height - 0.72) return tier.height;
+      }
+      return 0;
+    }
+
+    var zones = c.freezeZones;
+    if (eff === 'freeze' && zones && zones.length) {
+      for (var zi = 0; zi < zones.length; zi++) {
+        var zn = zones[zi];
+        if (Math.hypot(x - zn.x, z - zn.z) <= zn.radius + 0.25) return zn.topY;
+      }
+      return 0;
+    }
+
+    if (eff === 'gates' && c.gatesActive && Math.abs(x) <= 17.5 && Math.abs(z + 13.5) <= 2.1) return 0.45;
+    if (eff === 'turntable' && c.turntableActive && Math.hypot(x, z) <= m.turntableRadius) return 0.36;
+    return 0;
+  }
+
+  function shouldJumpTilePit(x, z, nextX, nextZ, groundHere, groundAhead, pitOpen, onFloor) {
+    if (!onFloor || !pitOpen || groundHere === null || groundAhead !== null) return false;
+    var h = ARENA_METRICS.tilePitHalf;
+    return Math.abs(nextX) <= h && Math.abs(nextZ) <= h;
+  }
+
+  /** Horizontal boost sized to the tiles-pit air time (vy 11.4, gravity 28.5). */
+  function tilePitJumpImpulse(x, z, tx, tz) {
+    var dx = tx - x;
+    var dz = tz - z;
+    var d = Math.hypot(dx, dz) || 1;
+    var air = 0.8;
+    var travel = Math.min(d, 9.2);
+    var speed = Math.max(7.2, travel / air);
+    return { vx: (dx / d) * speed, vz: (dz / d) * speed, vy: 11.4 };
+  }
+
+  /**
+   * Lift someone who is already below the deck or off the island back onto
+   * solid ground. Used when a waiting phase closes the tiles pit.
+   */
+  function pullOntoWaitingDeck(x, z, y, slotIndex) {
+    var inside = Math.hypot(x, z) <= ARENA_METRICS.islandRadius - 0.5;
+    if (y >= -0.2 && inside) return null;
+    var nx = x;
+    var nz = z;
+    if (!inside || y < -1) {
+      var sp = computeSpawnSlot(slotIndex || 0, 'tiles');
+      nx = sp.x;
+      nz = sp.z;
+    }
+    return { x: nx, z: nz, y: 0.4, vy: 0 };
+  }
+
   return {
     ARENA_METRICS: ARENA_METRICS,
     SCORED_MODES: SCORED_MODES,
@@ -1328,6 +1429,10 @@
     resolveSnapshotChallenge: resolveSnapshotChallenge,
     resolveSyncedChallenge: resolveSyncedChallenge,
     checkSweeperCollision: checkSweeperCollision,
-    tilesPitIsOpen: tilesPitIsOpen
+    tilesPitIsOpen: tilesPitIsOpen,
+    resolveSurfaceHeight: resolveSurfaceHeight,
+    shouldJumpTilePit: shouldJumpTilePit,
+    tilePitJumpImpulse: tilePitJumpImpulse,
+    pullOntoWaitingDeck: pullOntoWaitingDeck
   };
 });

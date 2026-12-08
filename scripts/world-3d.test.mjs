@@ -513,12 +513,200 @@ test('tiles center pit stays closed in lobby and open only while answer tiles ex
 
   for (const file of ['world-3d.html', 'www/world-3d.html']) {
     const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    assert.match(
+    assert.match(html, /Logic\.resolveSurfaceHeight\(/, `${file} must use the shared floor query`);
+    assert.match(html, /pullCrowdOntoDeck\(/, `${file} must restore the deck when a waiting phase starts`);
+    assert.match(html, /Logic\.shouldJumpTilePit\(/, `${file} must jump bots across the live tile pit`);
+    assert.doesNotMatch(
       html,
-      /Logic\.tilesPitIsOpen\(\{[\s\S]*?tileCount: arenaTiles\.length[\s\S]*?\}\) && Math\.abs\(x\) <= METRICS\.tilePitHalf/,
-      `${file} must gate the tile pit on live answer tiles`
+      /if \(Math\.abs\(x\) <= METRICS\.tilePitHalf && Math\.abs\(z\) <= METRICS\.tilePitHalf\) return null;/,
+      `${file} must not open the pit unconditionally`
     );
   }
+});
+
+function tileGrid(n) {
+  const gap = Logic.ARENA_METRICS.tileGap;
+  const cols = n <= 4 ? 2 : 3;
+  const rows = Math.ceil(n / cols);
+  const tiles = [];
+  for (let idx = 0; idx < n; idx++) {
+    const r = Math.floor(idx / cols);
+    const c = idx % cols;
+    const rowCols = (r === rows - 1 && n % cols !== 0) ? (n % cols) : cols;
+    tiles.push({
+      x: (c - (rowCols - 1) * 0.5) * gap,
+      z: (r - (rows - 1) * 0.5) * gap,
+      dropped: false
+    });
+  }
+  return tiles;
+}
+
+function stepDeckBody(body, dt, ctx, target) {
+  const dx = target.x - body.x;
+  const dz = target.z - body.z;
+  const d = Math.hypot(dx, dz) || 1;
+  if (d > 0.75) {
+    body.vx += ((dx / d) * 8.5 - body.vx) * Math.min(1, dt * 6);
+    body.vz += ((dz / d) * 8.5 - body.vz) * Math.min(1, dt * 6);
+  } else {
+    body.vx *= 0.84;
+    body.vz *= 0.84;
+  }
+  const here = Logic.resolveSurfaceHeight(body.x, body.z, body.y, ctx);
+  const onFloor = here !== null && body.y <= here + 0.08;
+  const stepX = body.x + body.vx * dt;
+  const stepZ = body.z + body.vz * dt;
+  const ahead = Logic.resolveSurfaceHeight(stepX, stepZ, body.y, ctx);
+  const pitOpen = Logic.tilesPitIsOpen({
+    effectiveMode: ctx.effectiveMode,
+    mode: ctx.mode,
+    roomPhase: ctx.roomPhase,
+    tileCount: (ctx.tiles || []).length
+  });
+  if (Logic.shouldJumpTilePit(body.x, body.z, stepX, stepZ, here, ahead, pitOpen, onFloor && body.vy <= 0.05)) {
+    const imp = Logic.tilePitJumpImpulse(body.x, body.z, target.x, target.z);
+    body.vx = imp.vx;
+    body.vz = imp.vz;
+    body.vy = imp.vy;
+  }
+  body.x += body.vx * dt;
+  body.z += body.vz * dt;
+  body.vy -= 28.5 * dt;
+  body.y += body.vy * dt;
+  const ground = Logic.resolveSurfaceHeight(body.x, body.z, body.y, ctx);
+  if (ground !== null && body.y <= ground && body.vy <= 0 && body.y > ground - 2.2) {
+    body.y = ground;
+    body.vy = 0;
+  }
+  return ground;
+}
+
+test('every role stays on a solid floor in waiting phases and can cross onto live tiles', () => {
+  const modes = ['tiles', 'piano', 'gates', 'turntable', 'freeze', 'crown', 'free'];
+  const waiting = ['lobby', 'between', 'done'];
+  for (const mode of modes) {
+    for (const phase of waiting) {
+      const ctx = {
+        effectiveMode: mode === 'free' ? 'free' : mode,
+        mode: mode === 'free' ? 'free' : mode,
+        roomPhase: phase,
+        tiles: [],
+        pianoKeys: [],
+        freezeZones: [],
+        crownActive: false
+      };
+      for (let i = 0; i < 50; i++) {
+        const sp = Logic.computeSpawnSlot(i, mode === 'gates' || mode === 'piano' ? mode : 'tiles');
+        const floor = Logic.resolveSurfaceHeight(sp.x, sp.z, 0.4, ctx);
+        assert.equal(floor, 0, `${mode} ${phase} spawn ${i} is deck, got ${floor}`);
+        const body = { x: sp.x, y: 7.2, z: sp.z, vx: 0, vy: 0, vz: 0 };
+        let minY = body.y;
+        for (let f = 0; f < 180; f++) {
+          stepDeckBody(body, 1 / 60, ctx, { x: sp.x * 0.6, z: sp.z * 0.6 });
+          if (body.y < minY) minY = body.y;
+        }
+        assert.ok(minY >= -0.05, `${mode} ${phase} slot ${i} fell to ${minY}`);
+        assert.ok(
+          Math.hypot(body.x, body.z) < Logic.ARENA_METRICS.islandRadius,
+          `${mode} ${phase} slot ${i} left the island at ${body.x.toFixed(2)},${body.z.toFixed(2)} y=${body.y.toFixed(2)} from ${sp.x},${sp.z}`
+        );
+      }
+    }
+  }
+
+  const center = Logic.resolveSurfaceHeight(0, 0, 0.4, {
+    effectiveMode: 'tiles', mode: 'tiles', roomPhase: 'lobby', tiles: []
+  });
+  assert.equal(center, 0, 'lobby center is solid deck');
+
+  const tiles = tileGrid(9);
+  const live = { effectiveMode: 'tiles', mode: 'tiles', roomPhase: 'playing', tiles };
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 0.4, live), 0.62, 'center answer tile is standable');
+  assert.equal(Logic.resolveSurfaceHeight(tiles[0].x, tiles[0].z, 1, live), 0.62);
+  assert.equal(Logic.resolveSurfaceHeight(3.75, 0, 0.4, live), null, 'gap between tiles is still a pit');
+  assert.equal(Logic.resolveSurfaceHeight(20, 0, 0.4, live), 0, 'outer deck stays solid during a tiles round');
+  const dropped = tiles.map((t, i) => ({ ...t, dropped: i !== 4 }));
+  assert.equal(Logic.resolveSurfaceHeight(tiles[0].x, tiles[0].z, 0.4, { ...live, tiles: dropped }), null, 'wrong tile still drops');
+  assert.equal(Logic.resolveSurfaceHeight(tiles[4].x, tiles[4].z, 0.4, { ...live, tiles: dropped }), 0.62, 'correct tile stays');
+
+  const correct = tiles[4];
+  for (let i = 0; i < 50; i++) {
+    const sp = Logic.computeSpawnSlot(i, 'tiles');
+    const body = { x: sp.x, y: 0.4, z: sp.z, vx: 0, vy: 0, vz: 0 };
+    let minY = body.y;
+    let landed = false;
+    for (let f = 0; f < 60 * 8; f++) {
+      const g = stepDeckBody(body, 1 / 60, live, correct);
+      if (body.y < minY) minY = body.y;
+      const half = Logic.ARENA_METRICS.tileSize * 0.52;
+      if (g === 0.62 && Math.abs(body.x - correct.x) <= half && Math.abs(body.z - correct.z) <= half) landed = true;
+    }
+    assert.ok(minY > -2.2, `bot ${i} fell through during a tiles round (${minY})`);
+    assert.equal(landed, true, `bot ${i} never reached the correct tile`);
+  }
+
+  assert.equal(Logic.pullOntoWaitingDeck(0, 0, 0.4, 3), null);
+  const lifted = Logic.pullOntoWaitingDeck(1, 2, -0.5, 4);
+  assert.equal(lifted.y, 0.4);
+  assert.equal(lifted.x, 1);
+  assert.equal(lifted.z, 2);
+  const rescued = Logic.pullOntoWaitingDeck(40, 0, -4, 2);
+  const slot = Logic.computeSpawnSlot(2, 'tiles');
+  assert.equal(rescued.x, slot.x);
+  assert.equal(rescued.z, slot.z);
+
+  const white = Logic.PIANO_STAGE_KEYS.find((k) => k.id === 'C4');
+  const piano = {
+    effectiveMode: 'piano', mode: 'piano', roomPhase: 'playing',
+    pianoKeys: [{ ...white, sunk: false }]
+  };
+  assert.equal(Logic.resolveSurfaceHeight(white.x, white.z, 1, piano), white.topY);
+  assert.equal(Logic.resolveSurfaceHeight(0, 20, 0.2, piano), 0, 'piano round deck outside the keys is solid');
+
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 0.2, {
+    effectiveMode: 'crown', mode: 'crown', roomPhase: 'playing', crownActive: true
+  }), 0.65, 'standing on the deck inside the pyramid snaps to the first tier');
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 1.5, {
+    effectiveMode: 'crown', mode: 'crown', roomPhase: 'playing', crownActive: true
+  }), 2.05, 'a jump high enough reaches the crown peak');
+  assert.equal(Logic.resolveSurfaceHeight(30, 0, 0.2, {
+    effectiveMode: 'crown', mode: 'crown', roomPhase: 'playing', crownActive: true
+  }), 0);
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 0.2, {
+    effectiveMode: 'crown', mode: 'crown', roomPhase: 'lobby', crownActive: false
+  }), 0, 'crown lobby without the pyramid is flat deck');
+
+  const zone = Logic.ARENA_METRICS.freezeCoords[0];
+  assert.equal(Logic.resolveSurfaceHeight(zone.x, zone.z, 0.2, {
+    effectiveMode: 'freeze', mode: 'freeze', roomPhase: 'playing',
+    freezeZones: [{ x: zone.x, z: zone.z, radius: Logic.ARENA_METRICS.freezeZoneRadius, topY: 0.52 }]
+  }), 0.52);
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 0.2, {
+    effectiveMode: 'freeze', mode: 'freeze', roomPhase: 'playing', freezeZones: []
+  }), 0);
+
+  assert.equal(Logic.resolveSurfaceHeight(0, -13.5, 0.2, {
+    effectiveMode: 'gates', mode: 'gates', roomPhase: 'lobby', gatesActive: false
+  }), 0, 'gates lobby has no finish-strip lip');
+  assert.equal(Logic.resolveSurfaceHeight(0, -13.5, 0.2, {
+    effectiveMode: 'gates', mode: 'gates', roomPhase: 'playing', gatesActive: true
+  }), 0.45);
+  assert.equal(Logic.resolveSurfaceHeight(0, 10, 0.2, {
+    effectiveMode: 'gates', mode: 'gates', roomPhase: 'playing', gatesActive: true
+  }), 0);
+  assert.equal(Logic.resolveSurfaceHeight(8, 0, 0.2, {
+    effectiveMode: 'turntable', mode: 'turntable', roomPhase: 'lobby', turntableActive: false
+  }), 0, 'turntable lobby is flat deck');
+  assert.equal(Logic.resolveSurfaceHeight(8, 0, 0.2, {
+    effectiveMode: 'turntable', mode: 'turntable', roomPhase: 'playing', turntableActive: true
+  }), 0.36);
+  assert.equal(Logic.resolveSurfaceHeight(30, 0, 0.2, {
+    effectiveMode: 'turntable', mode: 'turntable', roomPhase: 'playing', turntableActive: true
+  }), 0);
+  assert.equal(Logic.resolveSurfaceHeight(0, 0, 0.2, {
+    effectiveMode: 'free', mode: 'free', roomPhase: 'free', tiles: tileGrid(9)
+  }), 0, 'free roam ignores a leftover tile pit');
 });
 
 test('computeTurntableState and computeSpawnSlot work accurately for 50 players', () => {
