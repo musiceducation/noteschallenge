@@ -2577,7 +2577,7 @@
     const playRoot = new THREE.Group();
     scene.add(waitRoot);
 
-    function addSurvivalIsland(parent, colors, withTrees) {
+    function addSurvivalIsland(parent, colors) {
       const sea = new THREE.Mesh(
         new THREE.CircleGeometry(168, 40),
         new THREE.MeshStandardMaterial({ color: colors.sea, roughness: 0.42, metalness: 0.04 })
@@ -2599,30 +2599,123 @@
       grass.receiveShadow = true;
       grass.castShadow = false;
       parent.add(sea, sand, grass);
-      if (!withTrees) return;
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.86 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.78 });
-      for (let i = 0; i < 7; i++) {
-        const ang = (i / 7) * Math.PI * 2 + 0.4;
-        const dist = METRICS.islandRadius - 6.5;
-        const g = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.35, 8), trunkMat);
-        trunk.position.y = 0.68;
-        trunk.castShadow = true;
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), leafMat);
-        crown.position.y = 1.95;
-        crown.castShadow = true;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), leafMat);
-        puff.position.set(0.72, 1.55, 0.15);
-        puff.castShadow = true;
-        g.add(trunk, crown, puff);
-        g.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
-        g.scale.setScalar(1.15 + (i % 3) * 0.18);
-        parent.add(g);
-      }
     }
-    addSurvivalIsland(waitRoot, { grass: 0x3eae32, sand: 0xf0d078, sea: 0x1aa4c9 }, true);
-    addSurvivalIsland(playRoot, { grass: 0x2f8a3a, sand: 0xe2b15a, sea: 0x147896 }, false);
+    addSurvivalIsland(waitRoot, { grass: 0x3eae32, sand: 0xf0d078, sea: 0x1aa4c9 });
+    addSurvivalIsland(playRoot, { grass: 0x2f8a3a, sand: 0xe2b15a, sea: 0x147896 });
+
+    // Kenney Nature Kit props are ~1 m tall and metallicFactor 1 (reads black
+    // with no env map). One scale lifts the whole set; flat colors keep the
+    // Survival-island read. Spawn rings are 16.8 and 20.6, so `out` stays on the rim.
+    const KENNEY_RIM_SCALE = 4.2;
+    const KENNEY_RIM_LAYOUT = [
+      {"file":"tree_pineRoundA.glb","ang":0.25,"out":0.2},
+      {"file":"tree_pineRoundC.glb","ang":0.85,"out":1.1},
+      {"file":"rock_largeA.glb","ang":1.25,"out":-0.4},
+      {"file":"tree_pineRoundE.glb","ang":1.7,"out":0.5},
+      {"file":"rock_smallA.glb","ang":2.15,"out":1.3},
+      {"file":"tree_pineRoundA.glb","ang":2.55,"out":0.0},
+      {"file":"rock_tallA.glb","ang":2.95,"out":-0.6},
+      {"file":"tree_pineRoundC.glb","ang":3.4,"out":0.8},
+      {"file":"tree_pineRoundE.glb","ang":3.9,"out":1.2},
+      {"file":"rock_largeB.glb","ang":4.25,"out":-0.2},
+      {"file":"campfire","ang":4.7,"out":0.6},
+      {"file":"tree_pineRoundA.glb","ang":5.15,"out":1.0},
+      {"file":"tree_pineRoundE.glb","ang":5.6,"out":-0.3},
+      {"file":"tree_pineRoundC.glb","ang":6.0,"out":0.4}
+    ];
+    const KENNEY_FLAT = {
+      leafsDark: 0x2f9a34,
+      woodBarkDark: 0x8a5a32,
+      wood: 0xc47a45,
+      woodDark: 0x6b4228,
+      dirt: 0x8e98a4,
+      grass: 0x6aaa62,
+      stone: 0x9aa6b0,
+      _defaultMat: 0x8e98a4
+    };
+    function prepareKenneyProp(root) {
+      root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((mat) => {
+          if (!mat.color) return;
+          const hex = KENNEY_FLAT[mat.name];
+          if (hex != null) mat.color.setHex(hex);
+          mat.metalness = 0;
+          mat.roughness = 0.88;
+          if (mat.emissive) {
+            mat.emissive.setHex(0x000000);
+            mat.emissiveIntensity = 0;
+          }
+        });
+        o.castShadow = true;
+        o.receiveShadow = true;
+      });
+    }
+    function addKenneyWaitRim(parent) {
+      if (typeof THREE.GLTFLoader !== 'function') return;
+      const rim = new THREE.Group();
+      rim.name = 'kenneyRim';
+      parent.add(rim);
+      const base = METRICS.islandRadius - 6.4;
+      const loader = new THREE.GLTFLoader();
+      const urls = [];
+      KENNEY_RIM_LAYOUT.forEach((item) => {
+        if (item.file === 'campfire') {
+          ['campfire_stones.glb', 'campfire_logs.glb'].forEach((name) => {
+            if (urls.indexOf(name) < 0) urls.push(name);
+          });
+          return;
+        }
+        if (urls.indexOf(item.file) < 0) urls.push(item.file);
+      });
+      const templates = {};
+      let pending = urls.length;
+      function placeAll() {
+        KENNEY_RIM_LAYOUT.forEach((item) => {
+          const r = base + item.out;
+          if (item.file === 'campfire') {
+            const g = new THREE.Group();
+            g.position.set(Math.cos(item.ang) * r, 0, Math.sin(item.ang) * r);
+            const stones = templates['campfire_stones.glb'].clone(true);
+            const logs = templates['campfire_logs.glb'].clone(true);
+            stones.scale.setScalar(KENNEY_RIM_SCALE);
+            logs.scale.setScalar(KENNEY_RIM_SCALE);
+            logs.position.y = 0.08 * KENNEY_RIM_SCALE;
+            const flame = new THREE.Mesh(
+              new THREE.ConeGeometry(0.16, 0.48, 7),
+              new THREE.MeshStandardMaterial({ color: 0xffb15a, emissive: 0xff7a2f, emissiveIntensity: 0.8, roughness: 0.55, metalness: 0 })
+            );
+            flame.position.y = 0.18 * KENNEY_RIM_SCALE + 0.22;
+            flame.castShadow = false;
+            const glow = new THREE.PointLight(0xffa040, 0.9, 12, 2);
+            glow.position.y = 1.15;
+            g.add(stones, logs, flame, glow);
+            rim.add(g);
+            return;
+          }
+          const prop = templates[item.file].clone(true);
+          prop.position.set(Math.cos(item.ang) * r, 0, Math.sin(item.ang) * r);
+          prop.rotation.y = item.ang * 0.37;
+          prop.scale.setScalar(KENNEY_RIM_SCALE);
+          rim.add(prop);
+        });
+      }
+      urls.forEach((name) => {
+        loader.load('models/nature-kit/' + name, (gltf) => {
+          const src = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+          if (src) {
+            prepareKenneyProp(src);
+            templates[name] = src;
+          }
+          pending -= 1;
+          if (pending === 0 && urls.every((u) => templates[u])) placeAll();
+        }, undefined, () => {
+          pending -= 1;
+        });
+      });
+    }
+    addKenneyWaitRim(waitRoot);
 
     const SCENE_LOOK = {
       wait: {
