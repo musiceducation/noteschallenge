@@ -16,6 +16,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  var DEFAULT_STAGE_QUESTIONS = 10;
+
   var ARENA_METRICS = {
     maxPlayers: 50,
     islandRadius: 38.0,
@@ -677,7 +679,7 @@
       if (clean.length) return clean;
     }
     var m = (modeState && SCORED_MODES.indexOf(modeState.mode) >= 0) ? modeState.mode : 'tiles';
-    return [{ mode: m, questionIds: [], questionCount: 5 }];
+    return [{ mode: m, questionIds: [], questionCount: DEFAULT_STAGE_QUESTIONS }];
   }
 
   function getStageQuestionOrder(modeState, stageIndex) {
@@ -705,7 +707,7 @@
     var stages = resolveStagesForModeState(modeState);
     var stage = stages[stageIndex] || stages[0];
     if (stage.questionCount > 0) return stage.questionCount;
-    return 5;
+    return DEFAULT_STAGE_QUESTIONS;
   }
 
   function computeSyncedRound(modeState, syncedNowMs) {
@@ -1395,6 +1397,7 @@
 
   return {
     ARENA_METRICS: ARENA_METRICS,
+    DEFAULT_STAGE_QUESTIONS: DEFAULT_STAGE_QUESTIONS,
     SCORED_MODES: SCORED_MODES,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     ESCALATION_TIERS: ESCALATION_TIERS,

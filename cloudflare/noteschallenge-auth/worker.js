@@ -2599,6 +2599,8 @@ const VALID_WORLD_LEVELS = new Set(['auto', 'basic', 'advanced']);
 const VALID_WORLD_HATS = new Set(['none', 'headphones', 'crown', 'conductor', 'star', 'note']);
 const VALID_WORLD_PATTERNS = new Set(['solid', 'stripes', 'dots', 'star']);
 const VALID_WORLD_FACES = new Set(['happy', 'cool', 'star', 'wink']);
+const VALID_WORLD_SPECIES = new Set(['shiba', 'cat', 'panda', 'bunny']);
+const WORLD_DEFAULT_STAGE_QUESTIONS = 10;
 const WORLD_MIX_ROTATION = ['tiles', 'piano', 'gates', 'turntable', 'crown'];
 const WORLD_QUIZ_MAX_BYTES = 100000;
 const WORLD_MODE_TIMINGS = {
@@ -2979,7 +2981,7 @@ function resolveWorldStages(modeState) {
     if (clean.length) return clean;
   }
   const m = (modeState && WORLD_SCORED_MODES.has(modeState.mode)) ? modeState.mode : 'tiles';
-  return [{ mode: m, questionIds: [], questionCount: 5 }];
+  return [{ mode: m, questionIds: [], questionCount: WORLD_DEFAULT_STAGE_QUESTIONS }];
 }
 
 function getWorldStageQuestionOrder(modeState, stageIndex) {
@@ -3006,7 +3008,7 @@ function getWorldStageQuestionCount(modeState, stageIndex) {
   if (order) return order.length;
   const stages = resolveWorldStages(modeState);
   const stage = stages[stageIndex] || stages[0];
-  return stage.questionCount > 0 ? stage.questionCount : 5;
+  return stage.questionCount > 0 ? stage.questionCount : WORLD_DEFAULT_STAGE_QUESTIONS;
 }
 
 export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts = {}) {
@@ -3783,7 +3785,7 @@ function normalizeIncomingStages(rawStages, fallbackMode, quizItems) {
       let qIds = Array.isArray(st.questionIds)
         ? st.questionIds.map((q) => String(q || '').trim()).filter((q) => (!itemSet || itemSet.has(q)))
         : [];
-      const qCount = Math.max(1, Math.min(40, Math.floor(Number(st.questionCount) || 5)));
+      const qCount = Math.max(1, Math.min(40, Math.floor(Number(st.questionCount) || WORLD_DEFAULT_STAGE_QUESTIONS)));
       if (itemSet && !qIds.length) continue;
       out.push({ mode: m, questionIds: qIds, questionCount: qIds.length || qCount });
     }
@@ -3794,7 +3796,7 @@ function normalizeIncomingStages(rawStages, fallbackMode, quizItems) {
   }
   const m = WORLD_SCORED_MODES.has(fallbackMode) ? fallbackMode : 'tiles';
   const ids = Array.isArray(quizItems) ? quizItems.map((it) => it.id) : [];
-  return [{ mode: m, questionIds: ids, questionCount: ids.length || 5 }];
+  return [{ mode: m, questionIds: ids, questionCount: ids.length || WORLD_DEFAULT_STAGE_QUESTIONS }];
 }
 
 function createFreshRoomState(storageCode, displayCode, actor, initMs, nowMs) {
@@ -3964,6 +3966,7 @@ function publicWorldPlayersList(playerRows, roomState, currentRoundKey, nowMs) {
       hat: p.hat,
       pattern: p.pattern || 'solid',
       face: p.face || 'happy',
+      species: VALID_WORLD_SPECIES.has(p.species) ? p.species : 'shiba',
       x: p.x,
       y: p.y,
       z: p.z,
@@ -4590,6 +4593,7 @@ async function handleWorld3D(request, env, path, cors) {
     const rawHat = text(safeBody.hat).toLowerCase();
     const rawPattern = text(safeBody.pattern).toLowerCase();
     const rawFace = text(safeBody.face).toLowerCase();
+    const rawSpecies = text(safeBody.species).toLowerCase();
     const playerOutcome = await mutateWorldPlayerCas(env.DB, storageCode, actor.id, nowIso, (rec) => {
       const existing = rec ? rec.player : null;
       const withinGrace = existing && (nowMs - num(existing.ts) <= WORLD_ACTIVE_TTL_MS + WORLD_RECONNECT_GRACE_MS);
@@ -4606,6 +4610,7 @@ async function handleWorld3D(request, env, path, cors) {
       const hat = VALID_WORLD_HATS.has(rawHat) ? rawHat : (existing && withinGrace ? existing.hat : 'none');
       const pattern = VALID_WORLD_PATTERNS.has(rawPattern) ? rawPattern : (existing && withinGrace && existing.pattern ? existing.pattern : 'solid');
       const face = VALID_WORLD_FACES.has(rawFace) ? rawFace : (existing && withinGrace && existing.face ? existing.face : 'happy');
+      const species = VALID_WORLD_SPECIES.has(rawSpecies) ? rawSpecies : (existing && withinGrace && VALID_WORLD_SPECIES.has(existing.species) ? existing.species : 'shiba');
       const skin = Number(safeBody.skin) || (existing && withinGrace ? existing.skin : 0xf59e0b);
       let pRecord;
 
@@ -4631,6 +4636,7 @@ async function handleWorld3D(request, env, path, cors) {
           hat: hat,
           pattern: pattern,
           face: face,
+          species: species,
           score: 0,
           streak: 0,
           awardedRounds: {},
@@ -4649,6 +4655,7 @@ async function handleWorld3D(request, env, path, cors) {
       pRecord.hat = hat;
       pRecord.pattern = pattern;
       pRecord.face = face;
+      pRecord.species = species;
       if (safeBody.x !== undefined) pRecord.x = clampCoord(safeBody.x, -75, 75);
       else if (pRecord.x === undefined) pRecord.x = 0;
       if (safeBody.y !== undefined) pRecord.y = clampCoord(safeBody.y, -30, 50);

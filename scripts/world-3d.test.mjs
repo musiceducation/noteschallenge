@@ -1529,4 +1529,54 @@ test('classroom lobby waiting, draft-block, snapshot-based scoring, reproducible
   assert.equal(JSON.stringify(backLobby.data).includes('@'), false, 'no email in public room payload');
 });
 
+test('default classroom match is one tiles scene of 10 questions', () => {
+  assert.equal(Logic.DEFAULT_STAGE_QUESTIONS, 10);
+  const stages = Logic.resolveStagesForModeState({ mode: 'tiles' });
+  assert.equal(stages.length, 1);
+  assert.equal(stages[0].mode, 'tiles');
+  assert.equal(stages[0].questionCount, 10);
+  const ms = {
+    phase: 'playing',
+    mode: 'tiles',
+    stages,
+    stageIndex: 0,
+    seed: 7,
+    seq: 1,
+    epochMs: 0,
+    questionEpochMs: 0
+  };
+  const client = Logic.computeSyncedRound(ms, 0);
+  const server = computeWorldRound(ms, 0);
+  assert.equal(client.questionCount, 10);
+  assert.equal(server.questionCount, 10);
+  assert.equal(client.stageCount, 1);
+  assert.equal(server.stageCount, 1);
+  assert.equal(client.effectiveMode, 'tiles');
+  assert.equal(server.effectiveMode, 'tiles');
+  for (let sec = 0; sec <= 130; sec += 5) {
+    const info = Logic.computeSyncedRound(ms, sec * 1000);
+    const remote = computeWorldRound(ms, sec * 1000);
+    assert.equal(info.effectiveMode, 'tiles');
+    assert.equal(remote.effectiveMode, 'tiles');
+    assert.equal(info.stageIndex, 0);
+    assert.equal(remote.stageIndex, 0);
+    assert.ok(info.roomPhase === 'playing' || info.roomPhase === 'done');
+  }
+
+  const html = fs.readFileSync(new URL('../world-3d.html', import.meta.url), 'utf8');
+  const wwwHtml = fs.readFileSync(new URL('../www/world-3d.html', import.meta.url), 'utf8');
+  assert.equal(html, wwwHtml);
+  assert.match(html, /id="speciesPicker"/);
+  assert.match(html, /models\/animal-pack\//);
+  assert.match(html, /rotation\.y = PARTY_SHIBA_ROTY/);
+  for (const species of ['shiba', 'cat', 'panda', 'bunny']) {
+    for (const clip of ['idle', 'walk', 'jump']) {
+      const buf = fs.readFileSync(new URL(`../models/animal-pack/${species}-${clip}.glb`, import.meta.url));
+      assert.equal(buf.subarray(0, 4).toString(), 'glTF', `${species}-${clip}`);
+      const mirror = fs.readFileSync(new URL(`../www/models/animal-pack/${species}-${clip}.glb`, import.meta.url));
+      assert.equal(buf.length, mirror.length, `${species}-${clip} mirror`);
+    }
+  }
+});
+
 
