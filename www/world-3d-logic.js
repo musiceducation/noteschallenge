@@ -357,6 +357,8 @@
       { level: 'basic', title: '聆聽音程：兩個音相差一個八度是？', ans: '純八度 P8', pool: ['純八度 P8', '純五度 P5', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '大七度 M7', '同度 P1'], seq: [261.63, 523.25] },
       { level: 'basic', title: '聆聽音程：號角般寬廣協和的 C → G 是？', ans: '純五度 P5', pool: ['純五度 P5', '純八度 P8', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '小二度 m2', '大七度 M7'], seq: [261.63, 392.00] },
       { level: 'basic', title: '聆聽音程：明亮溫暖的 Do → Mi 是？', ans: '大三度 M3', pool: ['大三度 M3', '小三度 m3', '純五度 P5', '純四度 P4', '純八度 P8', '大二度 M2', '小二度 m2', '大六度 M6', '小七度 m7'], seq: [261.63, 329.63] },
+      { level: 'basic', title: '聆聽音程：相鄰的 Do → Re 是？', ans: '大二度 M2', pool: ['大二度 M2', '小二度 m2', '大三度 M3', '純四度 P4', '純五度 P5', '純八度 P8', '小三度 m3', '大六度 M6', '同度 P1'], seq: [261.63, 293.66] },
+      { level: 'basic', title: '聆聽音程：明亮的 Do → La 是？', ans: '大六度 M6', pool: ['大六度 M6', '小六度 m6', '純五度 P5', '大三度 M3', '純四度 P4', '純八度 P8', '大七度 M7', '小三度 m3', '大二度 M2'], seq: [261.63, 440.00] },
       { level: 'advanced', title: '聆聽音程：柔和略帶憂傷的 C → E♭ 是？', ans: '小三度 m3', pool: ['小三度 m3', '大三度 M3', '純四度 P4', '純五度 P5', '大二度 M2', '小二度 m2', '純八度 P8', '大六度 M6', '增四度 A4'], seq: [261.63, 311.13] },
       { level: 'advanced', title: '聆聽和弦：緊張收縮的 C - E♭ - G♭ 是？', ans: '減三和弦 Dim', pool: ['減三和弦 Dim', '增三和弦 Aug', '大三和弦 Major', '小三和弦 Minor', '屬七和弦 Dom7', '大七和弦 Maj7', '純五度 P5', '純四度 P4', '掛留和弦'], chord: [261.63, 311.13, 369.99] },
       { level: 'advanced', title: '聆聽和弦：充滿解決傾向的四音和弦是？', ans: '屬七和弦 Dom7', pool: ['屬七和弦 Dom7', '大三和弦 Major', '小三和弦 Minor', '減三和弦 Dim', '增三和弦 Aug', '純八度 P8', '純五度 P5', '小二度 m2', '空五度和弦'], chord: [261.63, 329.63, 392.00, 466.16] },
@@ -1032,6 +1034,13 @@
     return basicOnly.length ? basicOnly : items;
   }
 
+  var MIXED_TOPIC_ORDER = ['notes', 'rhythm', 'ear', 'terms'];
+
+  function bankForMixedQuestion(questionIndex) {
+    var q = Math.max(0, Math.floor(Number(questionIndex) || 0));
+    return MIXED_TOPIC_ORDER[q % MIXED_TOPIC_ORDER.length];
+  }
+
   function generateRoundChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts) {
     var rng = createSeededRng(roundSeed || 1);
     var normTopic = TOPIC_META[topic] ? topic : 'mixed';
@@ -1089,19 +1098,19 @@
       };
     }
 
+    var qIndex = Math.max(0, Math.floor(Number(opts && opts.questionIndex) || 0));
+    var sourceTopic = normTopic;
     var bank = [];
     if (normTopic === 'mixed') {
-      bank = bank.concat(
-        filterByDifficulty(QUESTION_BANK.notes, diffArg),
-        filterByDifficulty(QUESTION_BANK.rhythm, diffArg),
-        filterByDifficulty(QUESTION_BANK.ear, diffArg),
-        filterByDifficulty(QUESTION_BANK.terms, diffArg)
-      );
+      sourceTopic = bankForMixedQuestion(qIndex);
+      bank = filterByDifficulty(QUESTION_BANK[sourceTopic], diffArg);
     } else {
       bank = filterByDifficulty(QUESTION_BANK[normTopic] || QUESTION_BANK.notes, diffArg);
     }
 
-    var q = bank[Math.floor(rng() * bank.length)];
+    var q = normTopic === 'mixed'
+      ? bank[Math.floor(qIndex / MIXED_TOPIC_ORDER.length) % bank.length]
+      : bank[Math.floor(rng() * bank.length)];
     var distractors = shuffleWithRng(
       q.pool.filter(function (opt) { return opt !== q.ans; }),
       rng
@@ -1127,7 +1136,8 @@
       acc: q.acc || '',
       chord: q.chord || null,
       seq: q.seq || null,
-      audio: q.audio || null
+      audio: q.audio || null,
+      sourceTopic: sourceTopic
     };
   }
 
@@ -1252,7 +1262,8 @@
       ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
       : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
     return generateRoundChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
-      shuffleOptions: settings.shuffleOptions
+      shuffleOptions: settings.shuffleOptions,
+      questionIndex: roundInfo.questionIndex
     });
   }
 
@@ -1408,6 +1419,8 @@
     LEVEL_META: LEVEL_META,
     PIANO_QUESTIONS: PIANO_QUESTIONS,
     QUESTION_BANK: QUESTION_BANK,
+    MIXED_TOPIC_ORDER: MIXED_TOPIC_ORDER,
+    bankForMixedQuestion: bankForMixedQuestion,
     CROWN_CHALLENGES: CROWN_CHALLENGES,
     hashSeed: hashSeed,
     createSeededRng: createSeededRng,

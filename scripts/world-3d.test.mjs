@@ -1529,6 +1529,58 @@ test('classroom lobby waiting, draft-block, snapshot-based scoring, reproducible
   assert.equal(JSON.stringify(backLobby.data).includes('@'), false, 'no email in public room payload');
 });
 
+test('default mixed 10-question tiles set covers every question bank', () => {
+  const stages = Logic.resolveStagesForModeState({ mode: 'tiles' });
+  assert.equal(stages.length, 1);
+  assert.equal(stages[0].questionCount, 10);
+  const banks = ['notes', 'rhythm', 'ear', 'terms'];
+  function bankOfTitle(title) {
+    for (const key of banks) {
+      if (Logic.QUESTION_BANK[key].some((item) => item.title === title)) return key;
+    }
+    return '';
+  }
+  for (const level of ['basic', 'advanced']) {
+    const counts = { notes: 0, rhythm: 0, ear: 0, terms: 0 };
+    for (let q = 0; q < 10; q++) {
+      const ms = {
+        phase: 'playing',
+        mode: 'tiles',
+        topic: 'mixed',
+        level,
+        stages,
+        stageIndex: 0,
+        questionIndex: q,
+        seed: 42,
+        seq: 1,
+        epochMs: 0,
+        questionEpochMs: 0,
+        settings: { autoAdvance: false }
+      };
+      const info = Logic.computeSyncedRound(ms, 1000);
+      assert.equal(info.effectiveMode, 'tiles');
+      assert.equal(info.stageIndex, 0);
+      assert.equal(info.questionIndex, q);
+      assert.equal(info.questionCount, 10);
+      const client = Logic.resolveSyncedChallenge(ms, info);
+      const server = resolveWorldChallengeForRoom(ms, info);
+      assert.equal(server.ans, client.ans);
+      assert.deepEqual(server.options, JSON.parse(JSON.stringify(client.options)));
+      const bank = bankOfTitle(client.title);
+      assert.equal(bank, Logic.bankForMixedQuestion(q));
+      counts[bank] += 1;
+    }
+    assert.equal(Object.values(counts).filter((n) => n > 0).length, 4);
+    for (const key of banks) assert.ok(counts[key] >= 2, `${level} ${key} ${counts[key]}`);
+  }
+  const notesOnly = [];
+  for (let q = 0; q < 10; q++) {
+    const ch = Logic.generateRoundChallenge('tiles', 'notes', 'basic', 99 + q, { questionIndex: q });
+    notesOnly.push(bankOfTitle(ch.title));
+  }
+  assert.deepEqual([...new Set(notesOnly)], ['notes']);
+});
+
 test('default classroom match is one tiles scene of 10 questions', () => {
   assert.equal(Logic.DEFAULT_STAGE_QUESTIONS, 10);
   const stages = Logic.resolveStagesForModeState({ mode: 'tiles' });

@@ -2682,6 +2682,8 @@ const WORLD_QUESTION_BANK = {
     { level: 'basic', ans: '純八度 P8', pool: ['純八度 P8', '純五度 P5', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '大七度 M7', '同度 P1'] },
     { level: 'basic', ans: '純五度 P5', pool: ['純五度 P5', '純八度 P8', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '小二度 m2', '大七度 M7'] },
     { level: 'basic', ans: '大三度 M3', pool: ['大三度 M3', '小三度 m3', '純五度 P5', '純四度 P4', '純八度 P8', '大二度 M2', '小二度 m2', '大六度 M6', '小七度 m7'] },
+    { level: 'basic', ans: '大二度 M2', pool: ['大二度 M2', '小二度 m2', '大三度 M3', '純四度 P4', '純五度 P5', '純八度 P8', '小三度 m3', '大六度 M6', '同度 P1'] },
+    { level: 'basic', ans: '大六度 M6', pool: ['大六度 M6', '小六度 m6', '純五度 P5', '大三度 M3', '純四度 P4', '純八度 P8', '大七度 M7', '小三度 m3', '大二度 M2'] },
     { level: 'advanced', ans: '小三度 m3', pool: ['小三度 m3', '大三度 M3', '純四度 P4', '純五度 P5', '大二度 M2', '小二度 m2', '純八度 P8', '大六度 M6', '增四度 A4'] },
     { level: 'advanced', ans: '減三和弦 Dim', pool: ['減三和弦 Dim', '增三和弦 Aug', '大三和弦 Major', '小三和弦 Minor', '屬七和弦 Dom7', '大七和弦 Maj7', '純五度 P5', '純四度 P4', '掛留和弦'] },
     { level: 'advanced', ans: '屬七和弦 Dom7', pool: ['屬七和弦 Dom7', '大三和弦 Major', '小三和弦 Minor', '減三和弦 Dim', '增三和弦 Aug', '純八度 P8', '純五度 P5', '小二度 m2', '空五度和弦'] },
@@ -3044,19 +3046,19 @@ export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSe
     return { mode: 'crown', orbs: orbs };
   }
 
+  const mixedOrder = ['notes', 'rhythm', 'ear', 'terms'];
+  const qIndex = Math.max(0, Math.floor(Number(opts.questionIndex) || 0));
   let bank = [];
   if (normTopic === 'mixed') {
-    bank = bank.concat(
-      filterWorldDiff(WORLD_QUESTION_BANK.notes, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.rhythm, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.ear, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.terms, diffArg)
-    );
+    const sourceTopic = mixedOrder[qIndex % mixedOrder.length];
+    bank = filterWorldDiff(WORLD_QUESTION_BANK[sourceTopic], diffArg);
   } else {
     bank = filterWorldDiff(WORLD_QUESTION_BANK[normTopic] || WORLD_QUESTION_BANK.notes, diffArg);
   }
 
-  const q = bank[Math.floor(rng() * bank.length)];
+  const q = normTopic === 'mixed'
+    ? bank[Math.floor(qIndex / mixedOrder.length) % bank.length]
+    : bank[Math.floor(rng() * bank.length)];
   const distractors = shuffleWorldRng(q.pool.filter((opt) => opt !== q.ans), rng);
   const optionCount = (effectiveMode === 'gates' || effectiveMode === 'freeze' || effectiveMode === 'turntable') ? 4 : 9;
   const chosen = [q.ans].concat(distractors.slice(0, optionCount - 1));
@@ -3142,7 +3144,8 @@ export function resolveWorldChallengeForRoom(modeState, roundInfo) {
     ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
     : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
   return resolveWorldChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
-    shuffleOptions: settings.shuffleOptions
+    shuffleOptions: settings.shuffleOptions,
+    questionIndex: roundInfo.questionIndex
   });
 }
 
