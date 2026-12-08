@@ -1621,6 +1621,9 @@ test('default classroom match is one tiles scene of 10 questions', () => {
   assert.match(html, /id="speciesPicker"/);
   assert.match(html, /models\/animal-pack\//);
   assert.match(html, /rotation\.y = PARTY_SHIBA_ROTY/);
+  assert.match(html, /function measureSkinnedBox/);
+  assert.match(html, /Math\.sqrt\(span\)/);
+  assert.doesNotMatch(html, /multiplyScalar\(100\)/);
   for (const species of ['shiba', 'cat', 'panda', 'bunny']) {
     for (const clip of ['idle', 'walk', 'jump']) {
       const buf = fs.readFileSync(new URL(`../models/animal-pack/${species}-${clip}.glb`, import.meta.url));
