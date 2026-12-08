@@ -303,6 +303,46 @@
     .podium-item.rank-1 { background: #fef9c3; border-color: #fde047; color: #713f12; }
     .podium-item.rank-2 { background: #f1f5f9; border-color: #cbd5e1; }
     .podium-item.rank-3 { background: #ffedd5; border-color: #fdba74; color: #7c2d12; }
+    .podium-item.me { position: sticky; bottom: 0; background: #1c140c; color: #fff7ed; border-color: #fb923c; z-index: 1; }
+    .modal.results-card {
+      background: linear-gradient(180deg, #2a211c 0%, #140e0c 100%);
+      color: #fff7ed; border: 2px solid rgba(251, 146, 60, 0.85);
+      box-shadow: 0 0 0 1px rgba(255, 186, 120, 0.25), 0 28px 70px rgba(0, 0, 0, 0.45);
+      max-width: 440px;
+    }
+    .modal.results-card h2 { color: #fff; font-size: clamp(1.8rem, 5vw, 2.5rem); letter-spacing: -0.03em; }
+    .results-kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.14em; color: #fdba74; }
+    .results-score { font-size: clamp(2.4rem, 7vw, 3.4rem); font-weight: 900; color: #fff; line-height: 1; margin: 4px 0 8px; }
+    .modal.results-card .lead { color: #e7d5c4; }
+    .modal.results-card .podium-list { max-height: min(46vh, 420px); overflow-y: auto; }
+    .modal.results-card .podium-item { background: rgba(255, 247, 237, 0.06); border-color: rgba(255, 237, 213, 0.16); color: #fff7ed; }
+    .modal.results-card .podium-item.rank-1 { background: rgba(254, 240, 138, 0.18); color: #fde68a; }
+    .stage-load-card {
+      position: absolute; inset: 0; z-index: 28;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(8, 10, 18, 0.42); pointer-events: auto;
+    }
+    .stage-load-card.show { display: flex; }
+    .stage-load-panel {
+      width: min(640px, calc(100vw - 36px));
+      background: linear-gradient(180deg, #1c1917 0%, #0c0a09 100%);
+      color: #fff7ed; border-radius: 28px;
+      border: 2px solid rgba(251, 146, 60, 0.9);
+      box-shadow: 0 0 0 1px rgba(255, 214, 160, 0.25), 0 30px 80px rgba(0, 0, 0, 0.45);
+      padding: 28px 26px 24px; text-align: center;
+    }
+    .stage-load-kicker { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.18em; color: #fdba74; }
+    .stage-load-title { font-size: clamp(2rem, 6vw, 3.4rem); font-weight: 900; line-height: 1.05; margin: 8px 0 10px; }
+    .stage-load-tip { font-size: 1rem; font-weight: 700; color: #e7d5c4; }
+    .cpb-btn.play {
+      width: 100%; justify-content: center; text-align: center;
+      background: linear-gradient(180deg, #ffb020 0%, #f97316 100%);
+      color: #1c1004; border-color: transparent;
+      font-size: 1.12rem; font-weight: 900; padding: 12px 18px; border-radius: 16px;
+      box-shadow: 0 8px 20px rgba(249, 115, 22, 0.38);
+    }
+    .host-secondary { width: 100%; }
+    .host-secondary .cpb-btn { font-size: 0.72rem; padding: 5px 9px; }
     .prompt-title { font-size: 0.96rem; font-weight: 900; color: var(--ink-900); line-height: 1.22; text-shadow: 0 1px 6px rgba(255, 255, 255, 0.92); }
     .prompt-sub { font-size: 0.69rem; color: var(--ink-700); font-weight: 700; margin-top: 1px; text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85); }
 
@@ -858,6 +898,13 @@
       </div>
     </div>
     <div class="countdown-splash" id="countdownSplash" aria-live="assertive">3</div>
+    <div class="stage-load-card" id="stageLoadCard" aria-live="assertive">
+      <div class="stage-load-panel">
+        <div class="stage-load-kicker" id="stageLoadKicker">LOADING</div>
+        <div class="stage-load-title" id="stageLoadTitle">第 1 關</div>
+        <div class="stage-load-tip" id="stageLoadTip">聽題目，跳上正確答案。</div>
+      </div>
+    </div>
 
     <!-- Top HUD -->
     <header class="hud-top">
@@ -924,10 +971,12 @@
       </div>
       <div class="cpb-sub" id="lobbyWaitSub">同學可在場內試跳、換裝與查看同學名單，開賽前不會計時或計分。</div>
       <div class="cpb-actions" id="lobbyWaitHostActions" style="display:none;">
-        <button type="button" class="cpb-btn primary" id="btnLobbyStartShow">▶ 確認設定並開始第 1 關</button>
-        <button type="button" class="cpb-btn sky" id="btnLobbyOpenQuizBank">📚 題庫與 AI 草稿</button>
-        <button type="button" class="cpb-btn" id="btnLobbyOpenSetup">⚙ 開場規則與行程</button>
-        <button type="button" class="cpb-btn" id="btnLobbyShareQr">📱 投影房號／QR</button>
+        <button type="button" class="cpb-btn play" id="btnLobbyStartShow">▶ 開始</button>
+        <div class="cpb-actions host-secondary">
+          <button type="button" class="cpb-btn" id="btnLobbyOpenSetup">⚙ 課堂設定</button>
+          <button type="button" class="cpb-btn" id="btnLobbyOpenQuizBank">📚 題庫</button>
+          <button type="button" class="cpb-btn" id="btnLobbyShareQr">📱 QR</button>
+        </div>
       </div>
       <div class="cpb-actions" id="lobbyWaitStudentActions">
         <button type="button" class="cpb-btn" id="btnLobbyStudentWardrobe">👕 趁開賽前去換裝</button>
@@ -1350,13 +1399,16 @@
 
     <!-- Show Done / In-Room Podium Modal -->
     <div class="overlay hidden" id="showDoneModal">
-      <div class="modal">
-        <h2>🏆 本場糖豆人音樂派對結算與頒獎台</h2>
+      <div class="modal results-card">
+        <div class="results-kicker" id="showDoneKicker">本場結束</div>
+        <h2 id="showDoneRank">你第 #1 名</h2>
+        <div class="results-score" id="showDoneScore">0</div>
         <p class="lead" id="showDoneSub">成績僅保留於本房間內，不寫入外部試算表或能力圖。</p>
         <div class="podium-list" id="showDonePodium"></div>
         <div class="cpb-actions" style="justify-content:flex-end;">
-          <button type="button" class="cpb-btn primary" id="btnDoneReturnLobby" style="display:none;">🔄 返回大廳準備下一場</button>
-          <button type="button" class="secondary-btn" id="btnCloseShowDone" style="margin:0;">留在舞台慶祝</button>
+          <button type="button" class="cpb-btn play" id="btnDonePlayAgain" style="display:none;">再來一局</button>
+          <button type="button" class="cpb-btn" id="btnDoneReturnLobby" style="display:none;">返等待場</button>
+          <button type="button" class="secondary-btn" id="btnCloseShowDone" style="margin:0;">關閉</button>
         </div>
       </div>
     </div>
@@ -1508,22 +1560,34 @@
       return tex;
     }
 
-    function makeCheckeredDeckTexture() {
+    function makeSkyGradientTexture(topCss, bottomCss) {
       const c = document.createElement('canvas');
-      c.width = 512; c.height = 512;
+      c.width = 8; c.height = 256;
       const ctx = c.getContext('2d');
-      const cells = 16;
-      const step = c.width / cells;
-      for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-          ctx.fillStyle = (x + y) % 2 === 0 ? '#34d399' : '#86efac';
-          ctx.fillRect(x * step, y * step, step, step);
-        }
-      }
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, topCss);
+      g.addColorStop(0.55, topCss);
+      g.addColorStop(1, bottomCss);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 8, 256);
       const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(3, 3);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    function makeSoftBlobTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+      g.addColorStop(0, 'rgba(20, 16, 12, 0.55)');
+      g.addColorStop(0.45, 'rgba(20, 16, 12, 0.22)');
+      g.addColorStop(1, 'rgba(20, 16, 12, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.userData = { keepTex: true };
       return tex;
     }
 
@@ -1735,34 +1799,47 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 0.9;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x67e8f9);
-    scene.fog = new THREE.FogExp2(0xd2e6f2, 0.0052);
+    scene.background = new THREE.Color(0x1f7fe0);
+    scene.fog = new THREE.FogExp2(0x8ec8ea, 0.0048);
 
-    const camera = new THREE.PerspectiveCamera(52, (stage.clientWidth || window.innerWidth) / (stage.clientHeight || window.innerHeight), 0.1, 270);
+    const camera = new THREE.PerspectiveCamera(52, (stage.clientWidth || window.innerWidth) / (stage.clientHeight || window.innerHeight), 0.1, 320);
 
-    // Warm outdoor key. Sky color stays; the only shadow caster is this sun.
-    const hemiLight = new THREE.HemisphereLight(0xfff3e4, 0xf3d2a6, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xbfe6ff, 0xf2d7a8, 0.82);
     scene.add(hemiLight);
-    const sunLight = new THREE.DirectionalLight(0xffdcb5, 0.76);
-    sunLight.position.set(18, 34, 20);
+    const fillLight = new THREE.AmbientLight(0xfff6ea, 0.16);
+    scene.add(fillLight);
+    const sunLight = new THREE.DirectionalLight(0xffe2b8, 1.05);
+    sunLight.position.set(16, 28, 12);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
-    sunLight.shadow.camera.near = 6;
-    sunLight.shadow.camera.far = 115;
-    const dCam = 42;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 90;
+    const dCam = 34;
     sunLight.shadow.camera.left = -dCam;
     sunLight.shadow.camera.right = dCam;
     sunLight.shadow.camera.top = dCam;
     sunLight.shadow.camera.bottom = -dCam;
-    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.04;
+    if ('radius' in sunLight.shadow) sunLight.shadow.radius = 3;
     scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: makeSkyGradientTexture('#1f7fe0', '#d7f4ff'),
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 16), skyMat);
+    scene.add(skyDome);
 
     const GEO = {
-      blobShadow: regGeo(new THREE.CircleGeometry(0.62, 16)),
+      blobShadow: regGeo(new THREE.CircleGeometry(0.98, 20)),
       aura: regGeo(new THREE.TorusGeometry(0.78, 0.06, 6, 22)),
       shockRing: regGeo(new THREE.TorusGeometry(1.0, 0.08, 8, 32)),
       hpBand: regGeo(new THREE.TorusGeometry(0.58, 0.055, 6, 16, Math.PI)),
@@ -1788,7 +1865,7 @@
       gold: regMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xa16207, emissiveIntensity: 0.16, roughness: 0.46, metalness: 0.22 })),
       star: regMat(new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xca8a04, emissiveIntensity: 0.26, roughness: 0.5, metalness: 0 })),
       boost: regMat(new THREE.MeshBasicMaterial({ map: boostTex })),
-      blobShadow: regMat(new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.22, depthWrite: false })),
+      blobShadow: regMat(new THREE.MeshBasicMaterial({ map: makeSoftBlobTexture(), transparent: true, depthWrite: false })),
       aura: regMat(new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.78 }))
     };
 
@@ -2002,7 +2079,11 @@
         slot.animal = null;
       }
       const model = THREE.SkeletonUtils.clone(pack.idleScene);
-      model.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.castShadow = true;
+      });
       model.scale.setScalar(pack.fit.scale);
       model.position.set(pack.fit.x, pack.fit.y, pack.fit.z);
       model.rotation.y = PARTY_SHIBA_ROTY;
@@ -2083,6 +2164,12 @@
                 o.receiveShadow = false;
                 // Skinned bounds are not the raw geometry box. Culling from that box hides the body.
                 o.frustumCulled = false;
+                const mats = Array.isArray(o.material) ? o.material : [o.material];
+                mats.forEach((mat) => {
+                  if (!mat || !mat.emissive) return;
+                  mat.emissive.setHex(0x2a211c);
+                  mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.14);
+                });
               });
               if (gltf.animations && gltf.animations[0]) {
                 const pose = new THREE.AnimationMixer(sceneObj);
@@ -2391,30 +2478,105 @@
     }
     scene.add(skyDecorGroup);
 
-    const islandGroup = new THREE.Group();
-    const deckTex = makeCheckeredDeckTexture();
-    const deckTopMat = new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.78, metalness: 0 });
-    const deckSideMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.8, metalness: 0 });
-    const outerRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(METRICS.islandRadius + 0.4, METRICS.islandRadius - 3.2, 2.8, 56),
-      [deckSideMat, deckTopMat, deckSideMat]
-    );
-    outerRing.position.y = -1.4;
-    outerRing.receiveShadow = true;
+    const waitRoot = new THREE.Group();
+    const playRoot = new THREE.Group();
+    scene.add(waitRoot);
 
-    const trimRingMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.1, roughness: 0.58, metalness: 0 });
-    const trimRing = new THREE.Mesh(new THREE.TorusGeometry(METRICS.islandRadius + 0.2, 0.62, 12, 72), trimRingMat);
-    trimRing.rotation.x = Math.PI / 2;
-    trimRing.position.y = 0.05;
+    function addSurvivalIsland(parent, colors, withTrees) {
+      const sea = new THREE.Mesh(
+        new THREE.CircleGeometry(168, 40),
+        new THREE.MeshStandardMaterial({ color: colors.sea, roughness: 0.42, metalness: 0.04 })
+      );
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.y = -0.55;
+      const sand = new THREE.Mesh(
+        new THREE.RingGeometry(METRICS.islandRadius - 3.1, METRICS.islandRadius + 4.4, 64),
+        new THREE.MeshStandardMaterial({ color: colors.sand, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
+      );
+      sand.rotation.x = -Math.PI / 2;
+      sand.position.y = -0.06;
+      sand.receiveShadow = true;
+      const grass = new THREE.Mesh(
+        new THREE.CylinderGeometry(METRICS.islandRadius - 1.15, METRICS.islandRadius - 2.4, 1.2, 64),
+        new THREE.MeshStandardMaterial({ color: colors.grass, roughness: 0.9, metalness: 0 })
+      );
+      grass.position.y = -0.62;
+      grass.receiveShadow = true;
+      grass.castShadow = false;
+      parent.add(sea, sand, grass);
+      if (!withTrees) return;
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.86 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.78 });
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2 + 0.4;
+        const dist = METRICS.islandRadius - 6.5;
+        const g = new THREE.Group();
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.35, 8), trunkMat);
+        trunk.position.y = 0.68;
+        trunk.castShadow = true;
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), leafMat);
+        crown.position.y = 1.95;
+        crown.castShadow = true;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), leafMat);
+        puff.position.set(0.72, 1.55, 0.15);
+        puff.castShadow = true;
+        g.add(trunk, crown, puff);
+        g.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+        g.scale.setScalar(1.15 + (i % 3) * 0.18);
+        parent.add(g);
+      }
+    }
+    addSurvivalIsland(waitRoot, { grass: 0x3eae32, sand: 0xf0d078, sea: 0x1aa4c9 }, true);
+    addSurvivalIsland(playRoot, { grass: 0x2f8a3a, sand: 0xe2b15a, sea: 0x147896 }, false);
 
-    const underRock = new THREE.Mesh(
-      new THREE.ConeGeometry(METRICS.islandRadius - 3.6, 16, 28),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.88, metalness: 0 })
-    );
-    underRock.rotation.x = Math.PI;
-    underRock.position.y = -10.6;
-    islandGroup.add(outerRing, trimRing, underRock);
-    scene.add(islandGroup);
+    const SCENE_LOOK = {
+      wait: {
+        fog: 0x8ec8ea, fogDensity: 0.0048, bg: 0x1f7fe0,
+        skyTop: '#1f7fe0', skyBot: '#d7f4ff',
+        hemiSky: 0xbfe6ff, hemiGround: 0xf2d7a8, hemi: 0.82,
+        sun: 0xffe2b8, sunI: 1.05, pitch: 0.56, dist: 21.5
+      },
+      play: {
+        fog: 0xc48472, fogDensity: 0.011, bg: 0x3a2d86,
+        skyTop: '#3a2d86', skyBot: '#ff8d4a',
+        hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.7,
+        sun: 0xffc48a, sunI: 1.12, pitch: 0.3, dist: 13.2
+      }
+    };
+    function applySceneLook(kind) {
+      const look = SCENE_LOOK[kind] || SCENE_LOOK.wait;
+      scene.fog.color.setHex(look.fog);
+      scene.fog.density = look.fogDensity;
+      scene.background.setHex(look.bg);
+      skyMat.map = makeSkyGradientTexture(look.skyTop, look.skyBot);
+      skyMat.map.needsUpdate = true;
+      skyMat.needsUpdate = true;
+      hemiLight.color.setHex(look.hemiSky);
+      hemiLight.groundColor.setHex(look.hemiGround);
+      hemiLight.intensity = look.hemi;
+      sunLight.color.setHex(look.sun);
+      sunLight.intensity = look.sunI;
+    }
+    function setWorldScene(kind) {
+      const next = kind === 'play' ? 'play' : 'wait';
+      if (state.visualScene === next) return;
+      state.visualScene = next;
+      if (next === 'play') {
+        if (waitRoot.parent) scene.remove(waitRoot);
+        if (!playRoot.parent) scene.add(playRoot);
+      } else {
+        if (playRoot.parent) scene.remove(playRoot);
+        if (!waitRoot.parent) scene.add(waitRoot);
+      }
+      applySceneLook(next);
+      if (state.started) {
+        state.camPitch = SCENE_LOOK[next].pitch;
+        state.camDist = SCENE_LOOK[next].dist;
+      }
+      PORTALS.forEach((pt) => {
+        if (pt.mesh) pt.mesh.visible = next === 'play' && (state.effectiveMode === 'free' || state.roomPhase === 'free');
+      });
+    }
 
     // Pooled 3D Particles + Soundwave / Dive Wind Rings
     const PARTICLE_COLORS = [0xf43f5e, 0xfacc15, 0x38bdf8, 0x10b981, 0xa855f7];
@@ -2483,7 +2645,7 @@
       top.position.y = 0.65;
       g.add(base, top);
       g.position.set(dp.x, 0, dp.z);
-      scene.add(g);
+      playRoot.add(g);
       dp.mesh = g;
     });
 
@@ -2506,7 +2668,7 @@
       bar.castShadow = true;
       g.add(post, bar);
       g.position.set(sw.x, 0, sw.z);
-      scene.add(g);
+      playRoot.add(g);
       sw.mesh = g;
     });
 
@@ -2532,7 +2694,7 @@
       );
       mesh.position.set(kx, 0.15, kz);
       mesh.receiveShadow = true;
-      scene.add(mesh);
+      playRoot.add(mesh);
       PIANO_KEYS.push({ ...pn, x: kx, z: kz, mesh, cooldown: 0, pressAnim: 0 });
     });
 
@@ -2559,7 +2721,8 @@
       g.add(ring, disc, lbl);
       g.position.set(pt.x, 0, pt.z);
       g.lookAt(0, 0, 0);
-      scene.add(g);
+      g.visible = false;
+      playRoot.add(g);
       pt.mesh = g;
     });
 
@@ -2567,7 +2730,7 @@
     // 6. SIX DISTINCT 3D LEVEL LAYOUT BUILDERS
     // =========================================================================
     const modeArenaGroup = new THREE.Group();
-    scene.add(modeArenaGroup);
+    playRoot.add(modeArenaGroup);
 
     const TILE_COLORS = [0xf43f5e, 0xf97316, 0xfacc15, 0x10b981, 0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899, 0x14b8a6];
     const arenaTiles = [];
@@ -3102,7 +3265,8 @@
       keys: { w: false, a: false, s: false, d: false },
       joyX: 0, joyY: 0,
       activePortal: null,
-      camYaw: 0, targetCamYaw: 0, camPitch: 0.55, camDist: 19.5,
+      camYaw: 0, targetCamYaw: 0, camPitch: 0.56, camDist: 21.5,
+      visualScene: 'wait',
       camDragging: false, lastDragX: 0, lastDragY: 0
     };
 
@@ -3288,20 +3452,35 @@
       const entries = [{ name: player.name, score: state.score, isMe: true }];
       remotePlayers.forEach(rp => entries.push({ name: rp.name, score: rp.score || 0 }));
       bots.forEach(b => entries.push({ name: b.name, score: b.score || 0 }));
-      entries.sort((a, b) => b.score - a.score);
+      entries.sort((a, b) => b.score - a.score || String(a.name).localeCompare(String(b.name)));
+      const shown = entries.slice(0, 50);
+      const myIndex = entries.findIndex((e) => e.isMe);
+      const myRank = myIndex >= 0 ? myIndex + 1 : shown.length;
+      const myScore = myIndex >= 0 ? entries[myIndex].score : state.score;
       const medals = ['🥇', '🥈', '🥉'];
       const host = document.getElementById('showDonePodium');
       if (host) {
-        host.innerHTML = entries.slice(0, 10).map((e, i) =>
-          `<div class="podium-item ${i < 3 ? ('rank-' + (i + 1)) : ''}">` +
+        host.innerHTML = shown.map((e, i) =>
+          `<div class="podium-item ${i < 3 ? ('rank-' + (i + 1)) : ''} ${e.isMe ? 'me' : ''}">` +
           `<span>${medals[i] || ('#' + (i + 1))} ${escWorldHtml(e.name)}${e.isMe ? '（你）' : ''}</span>` +
           `<span>${e.score} 分</span></div>`
         ).join('');
+        const mine = host.querySelector('.me');
+        if (mine) mine.scrollIntoView({ block: 'nearest' });
       }
+      const rankEl = document.getElementById('showDoneRank');
+      if (rankEl) rankEl.textContent = `你第 #${myRank} 名`;
+      const scoreEl = document.getElementById('showDoneScore');
+      if (scoreEl) scoreEl.textContent = String(myScore);
+      const hostOnly = state.isHost ? '' : 'none';
+      const againBtn = document.getElementById('btnDonePlayAgain');
       const retBtn = document.getElementById('btnDoneReturnLobby');
-      if (retBtn) retBtn.style.display = state.isHost ? '' : 'none';
+      if (againBtn) againBtn.style.display = hostOnly;
+      if (retBtn) retBtn.style.display = hostOnly;
       const quizLabel = state.modeState.quizTitle ? `「${state.modeState.quizTitle}」` : '本次派對';
-      document.getElementById('showDoneSub').textContent = `${quizLabel}已圓滿結束！成績僅留於本房間內，不寫入外部試算表。`;
+      document.getElementById('showDoneSub').textContent = state.isHost
+        ? `${quizLabel}結束。名次 ${shown.length} 人。再來一局或返回等待平台。`
+        : `${quizLabel}結束。你是第 ${myRank} 名。等候老師返回等待平台。`;
       document.getElementById('showDoneModal').classList.remove('hidden');
       sfxFanfare();
       spawnBurst(player.x, player.y + 2.4, player.z, 32);
@@ -3481,6 +3660,49 @@
       if (withCountdown) runCountdownSplash();
     }
 
+    function isStageLoadHold(nowMs) {
+      const ms = state.modeState;
+      if (!ms || ms.phase !== 'playing') return false;
+      if ((Number(ms.questionIndex) || 0) !== 0) return false;
+      const readyAt = Number(ms.questionEpochMs) || Number(ms.epochMs) || 0;
+      return readyAt > nowMs;
+    }
+
+    function showStageLoadCard() {
+      const card = document.getElementById('stageLoadCard');
+      if (!card) return;
+      const ms = state.modeState;
+      const stages = Logic.resolveStagesForModeState(ms);
+      const sIdx = Math.max(0, Math.min(stages.length - 1, Number(ms.stageIndex) || 0));
+      const stage = stages[sIdx] || { mode: 'tiles' };
+      const cfg = Logic.MODE_CONFIG[stage.mode] || Logic.MODE_CONFIG.tiles;
+      const kicker = document.getElementById('stageLoadKicker');
+      const title = document.getElementById('stageLoadTitle');
+      const tip = document.getElementById('stageLoadTip');
+      if (kicker) kicker.textContent = 'LOADING';
+      if (title) title.textContent = `第 ${sIdx + 1} 關 · ${cfg.short || cfg.name}`;
+      if (tip) tip.textContent = STAGE_INTRO_TIPS[stage.mode] || STAGE_INTRO_TIPS.tiles;
+      card.classList.add('show');
+      const lobbyBar = document.getElementById('lobbyWaitBanner');
+      if (lobbyBar) lobbyBar.classList.remove('show');
+      const hostBar = document.getElementById('hostPlayingBar');
+      if (hostBar) hostBar.classList.remove('show');
+      const prompt = document.getElementById('partyPrompt');
+      if (prompt) prompt.classList.add('is-hidden');
+    }
+
+    function hideStageLoadCard() {
+      const card = document.getElementById('stageLoadCard');
+      if (card) card.classList.remove('show');
+    }
+
+    function syncPortalVisibility() {
+      const show = state.visualScene === 'play' && (
+        state.effectiveMode === 'free' || state.roomPhase === 'free' || state.modeState.mode === 'free'
+      );
+      PORTALS.forEach((pt) => { if (pt.mesh) pt.mesh.visible = !!show; });
+    }
+
     let countdownTimers = [];
     function runCountdownSplash() {
       countdownTimers.forEach(clearTimeout);
@@ -3529,6 +3751,14 @@
         promptWrap.classList.add('is-hidden');
         drawMiniStaff(null);
         state.currentChallenge = null;
+        if (roundInfo.roomPhase === 'lobby') {
+          setWorldScene('wait');
+          hideStageLoadCard();
+          const doneModal = document.getElementById('showDoneModal');
+          if (doneModal) doneModal.classList.add('hidden');
+        } else {
+          setWorldScene('play');
+        }
         if (roundInfo.roomPhase === 'done' && state.doneModalShownSeq !== ms.seq) {
           state.doneModalShownSeq = ms.seq;
           openShowDonePodium();
@@ -3594,8 +3824,9 @@
       } else if (state.effectiveMode === 'crown') {
         buildCrownArena(ch.orbs);
       }
-      if (layoutChanged) {
-        triggerStageFlyover(roundInfo, roundInfo.questionIndex === 0);
+      setWorldScene('play');
+      if (layoutChanged && roundInfo.questionIndex !== 0) {
+        triggerStageFlyover(roundInfo, false);
       }
       assignBotTargetsForChallenge(ch);
     }
@@ -4476,15 +4707,16 @@
         statusEl.className = 'cpb-pill ' + (isReady ? 'ready' : 'draft');
         clearBtn.style.display = isLocked ? 'none' : '';
         fallbackWrap.style.display = 'none';
-        startBtn.disabled = isLocked || !isReady;
+        startBtn.disabled = isLocked || !isReady || (state.hasSyncedHost && !state.isHost);
       } else {
         titleEl.textContent = '未選自訂題庫（將使用內建後備題庫）';
         statusEl.textContent = '後備題庫';
         statusEl.className = 'cpb-pill';
         clearBtn.style.display = 'none';
         fallbackWrap.style.display = '';
-        startBtn.disabled = isLocked || !pendingStages.length;
+        startBtn.disabled = isLocked || !pendingStages.length || (state.hasSyncedHost && !state.isHost);
       }
+      if (startBtn) startBtn.style.display = (state.hasSyncedHost && !state.isHost) ? 'none' : '';
     }
 
     function readModalRulesSettings() {
@@ -4659,7 +4891,7 @@
 
     async function startClassroomShowFromConfig(useModalInputs) {
       unlockAudio();
-      if (state.hasSyncedHost && !state.isHost) {
+      if ((state.hasSyncedHost || (worldHostApi && state.started && !state.localRound)) && !state.isHost) {
         showBanner('🔒 僅房間主持／老師可開始關卡', 'err');
         return;
       }
@@ -4704,6 +4936,7 @@
         showBanner('預覽連不到正式房間伺服器，改以本機試玩開始（分數只在這台電腦）。', 'info');
       }
       const now = Date.now() + state.clockOffsetMs;
+      const readyAt = now + (Logic.STAGE_LOAD_MS || 1600);
       state.score = 0;
       state.streak = 0;
       state.modeState = Object.assign({}, state.modeState, {
@@ -4717,8 +4950,8 @@
           ? { id: state.selectedQuizDetail.id, title: state.selectedQuizDetail.title, items: state.selectedQuizDetail.items }
           : null,
         settings: settings,
-        epochMs: now,
-        questionEpochMs: now,
+        epochMs: readyAt,
+        questionEpochMs: readyAt,
         seed: (Math.random() * 0xffffffff) >>> 0,
         seq: (state.modeState.seq || 1) + 1
       });
@@ -4775,18 +5008,22 @@
         const nextS = (state.modeState.stageIndex || 0) + 1;
         if (nextS < stages.length) {
           const now = Date.now() + state.clockOffsetMs;
+          const readyAt = now + (Logic.STAGE_LOAD_MS || 1600);
           state.modeState.phase = 'playing';
           state.modeState.stageIndex = nextS;
           state.modeState.questionIndex = 0;
           state.modeState.mode = stages[nextS].mode;
-          state.modeState.epochMs = now;
-          state.modeState.questionEpochMs = now;
+          state.modeState.epochMs = readyAt;
+          state.modeState.questionEpochMs = readyAt;
           state.modeState.seq = (state.modeState.seq || 1) + 1;
         } else {
           state.modeState.phase = 'done';
         }
         state.activeRoundKey = '';
       }
+    });
+    document.getElementById('btnDonePlayAgain').addEventListener('click', () => {
+      document.getElementById('btnDoneReturnLobby').click();
     });
     document.getElementById('btnDoneReturnLobby').addEventListener('click', async () => {
       unlockAudio();
@@ -5777,7 +6014,6 @@
       }
 
       const beatPulse = Math.pow(Math.max(0, Math.sin((now * 0.002) * Math.PI * 2)), 4);
-      trimRingMat.emissiveIntensity = 0.12 + beatPulse * 0.25;
 
       state.camYaw += (state.targetCamYaw - state.camYaw) * Math.min(1, dt * 10);
       skyDecorGroup.rotation.y += dt * 0.008;
@@ -5861,12 +6097,22 @@
         const rInfo = Logic.computeSyncedRound(state.modeState, syncedNow);
         state.turntableAngle = rInfo.turntableAngle;
         const rKey = rInfo.roundKey || `${state.modeState.seq}_${state.modeState.mode}_${rInfo.roundNum}`;
+        const loadHold = isStageLoadHold(syncedNow);
+        if (loadHold) {
+          showStageLoadCard();
+          if (state.visualScene !== 'play') setWorldScene('wait');
+        } else {
+          hideStageLoadCard();
+          if (rInfo.roomPhase === 'lobby') setWorldScene('wait');
+          else setWorldScene('play');
+        }
+        syncPortalVisibility();
 
-        if (rKey !== state.activeRoundKey) {
+        if (!loadHold && rKey !== state.activeRoundKey) {
           state.activeRoundKey = rKey;
           state.activePhase = rInfo.phase;
           enterNewSyncedRound(rInfo);
-        } else if (rInfo.phase !== state.activePhase) {
+        } else if (!loadHold && rInfo.phase !== state.activePhase) {
           state.activePhase = rInfo.phase;
           if (rInfo.roomPhase === 'playing' && rInfo.phase === 'reveal') {
             evaluateRoundReveal();
@@ -5880,7 +6126,7 @@
           turntableObj.centerSweeper.mesh.rotation.y = turntableObj.centerSweeper.angle;
         }
 
-        if (rInfo.roomPhase === 'playing' && rInfo.effectiveMode !== 'free') {
+        if (!loadHold && rInfo.roomPhase === 'playing' && rInfo.effectiveMode !== 'free') {
           const timerEl = document.getElementById('partyTimer');
           const fillEl = document.getElementById('roundProgressFill');
           const urgent = rInfo.phase === 'countdown' && rInfo.timeLeft <= 2.5;
@@ -5991,14 +6237,15 @@
           if (player.emoteTimer <= 0) showCharacterEmote(player.model, '');
         }
 
-        DRUM_PADS.forEach((dp) => {
+        const hazardsOn = state.visualScene === 'play';
+        if (hazardsOn) DRUM_PADS.forEach((dp) => {
           if (Math.hypot(player.x - dp.x, player.z - dp.z) < 2.35 && player.y < 1.2 && player.vy <= 2) {
             player.vy = 19.2; player.squashY = 1.38; dp.bounceAnim = 1;
             sfxBounce(); spawnBurst(dp.x, 0.8, dp.z, 8);
           }
         });
 
-        PIANO_KEYS.forEach((pk) => {
+        if (hazardsOn) PIANO_KEYS.forEach((pk) => {
           if (Math.abs(player.x - pk.x) < 1.0 && Math.abs(player.z - pk.z) < 2.1 && player.y <= 0.3 && pk.cooldown <= 0) {
             pk.cooldown = 0.42; pk.pressAnim = 1;
             playTone(pk.freq, 0.35, 'triangle', 0.16, 0);
@@ -6006,7 +6253,7 @@
         });
 
         // Outer Sweepers + Turntable Central Sweeper (triggers Ragdoll Tumble Spin!)
-        const activeSweepers = turntableObj ? SWEEPERS.concat([turntableObj.centerSweeper]) : SWEEPERS;
+        const activeSweepers = !hazardsOn ? [] : (turntableObj ? SWEEPERS.concat([turntableObj.centerSweeper]) : SWEEPERS);
         activeSweepers.forEach((sw) => {
           const hit = Logic.checkSweeperCollision(player.x, player.z, player.y, sw);
           if (hit.hit && player.tumbleTimer <= 0) {
@@ -6135,7 +6382,8 @@
         }
 
         let nearPortal = null;
-        PORTALS.forEach((pt) => {
+        if (hazardsOn) PORTALS.forEach((pt) => {
+          if (!pt.mesh || !pt.mesh.visible) return;
           if (Math.hypot(player.x - pt.x, player.z - pt.z) < 3.4) nearPortal = pt;
         });
         state.activePortal = nearPortal;
@@ -6238,7 +6486,7 @@
           b.x = sp.x; b.y = 4; b.z = sp.z; b.vx = 0; b.vy = 0; b.vz = 0;
         }
 
-        for (let s = 0; s < SWEEPERS.length; s++) {
+        for (let s = 0; s < SWEEPERS.length && state.visualScene === 'play'; s++) {
           const sw = SWEEPERS[s];
           if (onFloor && Math.hypot(b.x - sw.x, b.z - sw.z) < sw.len + 0.5 && (i % 3 !== 0)) {
             const nearHit = Logic.checkSweeperCollision(b.x, b.z, 0, sw, 1.35, 0.5);
@@ -6323,7 +6571,8 @@
           camX *= camK;
           camZ *= camK;
         }
-        if (camY < 2.6) camY = 2.6;
+        const floorCam = state.visualScene === 'play' ? 1.35 : 2.7;
+        if (camY < floorCam) camY = floorCam;
         _camVec.set(camX, camY, camZ);
         const lookR = METRICS.islandRadius - 8;
         let lookX = player.x;
