@@ -1588,6 +1588,48 @@ test('default mixed 10-question tiles set covers every question bank', () => {
   assert.deepEqual([...new Set(notesOnly)], ['notes']);
 });
 
+test('classroom crowd defaults to humans and standings pin the local player', () => {
+  assert.equal(Logic.CLASSROOM_CROWD_DEFAULT, 0);
+  assert.equal(Logic.normalizeCrowdTarget(undefined), 0);
+  assert.equal(Logic.normalizeCrowdTarget(''), 0);
+  assert.equal(Logic.normalizeCrowdTarget(50), 50);
+  assert.equal(Logic.normalizeCrowdTarget(7), 0);
+  assert.equal(Logic.normalizeWorldSettings({}).crowdTarget, 0);
+  const roster = Logic.generateBotRoster(4);
+  assert.equal(roster.length, 4);
+  assert.ok(roster.every((b) => b.isBot && b.name.startsWith('🤖')));
+
+  const entries = [{ name: '我', score: 10, isMe: true }];
+  for (let i = 0; i < 12; i++) entries.push({ name: '生' + i, score: 100 - i });
+  entries.push({ name: '陳樂彤·A', score: 9999, isBot: true });
+  const top = Logic.buildPartyStandings(entries, { limit: 10 });
+  assert.equal(top.total, 13);
+  assert.equal(top.myRank, 13);
+  assert.equal(top.pinnedSelf, true);
+  assert.equal(top.entries.length, 11);
+  assert.equal(top.entries[top.entries.length - 1].isMe, true);
+  assert.equal(top.entries[top.entries.length - 1].rank, 13);
+  assert.equal(top.entries.some((e) => e.isBot || String(e.name).includes('🤖')), false);
+  const full = Logic.buildPartyStandings(entries, { limit: 50 });
+  assert.equal(full.pinnedSelf, false);
+  assert.equal(full.entries.length, 13);
+  assert.equal(full.entries.find((e) => e.isMe).rank, 13);
+
+  const html = fs.readFileSync(new URL('../world-3d.html', import.meta.url), 'utf8');
+  assert.equal((html.match(/class="seg-btn active" data-crowd="0"/g) || []).length, 2);
+  assert.equal((html.match(/class="seg-btn active" data-crowd="50"/g) || []).length, 0);
+  assert.match(html, /id="btnMobileRank"/);
+  assert.match(html, /@media \(max-width: 920px\)[\s\S]*?\.mobile-rank-btn \{ display: inline-flex; \}/);
+  assert.match(html, /Logic\.buildPartyStandings\(/);
+  assert.match(html, /NOTES_CHALLENGE_APP_STORE_URL/);
+  assert.match(html, /網頁載入唔到/);
+  assert.match(html, /id="btnAppStore"/);
+  assert.match(html, /PLACEHOLDER — Kenneth/);
+  assert.doesNotMatch(html, /get\('crowd'\) \|\| '50'/);
+  assert.match(html, /isStageLoadHold\(/);
+  assert.match(html, /pitch: 0\.42, dist: 16\.8/);
+});
+
 test('default classroom match is one tiles scene of 10 questions', () => {
   assert.equal(Logic.DEFAULT_STAGE_QUESTIONS, 10);
   const stages = Logic.resolveStagesForModeState({ mode: 'tiles' });
