@@ -8,7 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    /* PLACEHOLDER — Kenneth: swap for the official Notes Challenge App Store URL. */
+    window.NOTES_CHALLENGE_APP_STORE_URL = 'https://apps.apple.com/app/id0000000000';
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="window.__ncWorld3dScriptFailed=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/vexflow@5.0.0/build/cjs/vexflow.min.js" defer></script>
@@ -316,6 +320,10 @@
     .modal.results-card .lead { color: #e7d5c4; }
     .modal.results-card .podium-list { max-height: min(46vh, 420px); overflow-y: auto; }
     .modal.results-card .podium-item { background: rgba(255, 247, 237, 0.06); border-color: rgba(255, 237, 213, 0.16); color: #fff7ed; }
+    .modal.results-card .podium-item.me {
+      background: #1c140c;
+      box-shadow: 0 -10px 18px rgba(0, 0, 0, 0.45);
+    }
     .modal.results-card .podium-item.rank-1 { background: rgba(254, 240, 138, 0.18); color: #fde68a; }
     .stage-load-card {
       position: absolute; inset: 0; z-index: 28;
@@ -394,7 +402,31 @@
     .board-row.pinned-me { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #cbd5e1; color: var(--brand-pink-dark); font-weight: 900; }
     .full-board-btn { width: 100%; margin-top: 6px; padding: 5px 8px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.32); background: rgba(255, 255, 255, 0.85); color: var(--ink-700); font: inherit; font-size: 0.68rem; font-weight: 800; cursor: pointer; transition: background 0.12s ease; }
     .full-board-btn:hover { background: #ffffff; }
-    @media (max-width: 920px) { .board-mini { display: none; } }
+    .mobile-rank-btn {
+      display: none;
+      position: absolute;
+      top: max(108px, calc(env(safe-area-inset-top) + 100px));
+      right: max(12px, env(safe-area-inset-right));
+      z-index: 16;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 900;
+      color: #fff;
+      background: linear-gradient(180deg, #f59e0b 0%, #ea580c 100%);
+      box-shadow: 0 10px 24px rgba(234, 88, 12, 0.35);
+      cursor: pointer;
+    }
+    @media (max-width: 920px) {
+      .board-mini { display: none; }
+      .mobile-rank-btn { display: inline-flex; }
+    }
+    body.in-lobby .mobile-rank-btn { display: none !important; }
 
     .standings-grid {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px;
@@ -429,9 +461,16 @@
       white-space: nowrap;
     }
     .fx-banner.show { opacity: 1; transform: translate(-50%, -62%) scale(1); }
-    .fx-banner.ok { background: linear-gradient(180deg, #10b981 0%, #059669 100%); }
-    .fx-banner.err { background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%); }
+    .fx-banner.ok { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); font-size: 1.45rem; }
+    .fx-banner.err { background: linear-gradient(180deg, #fb7185 0%, #be123c 100%); font-size: 1.45rem; }
     .fx-banner.info { background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%); }
+    .answer-flash {
+      position: absolute; inset: 0; z-index: 14; pointer-events: none; opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .answer-flash.show { opacity: 1; }
+    .answer-flash.ok { background: radial-gradient(circle at 50% 42%, rgba(74, 222, 128, 0.42), rgba(22, 163, 74, 0.05) 58%, transparent 72%); }
+    .answer-flash.err { background: radial-gradient(circle at 50% 42%, rgba(248, 113, 113, 0.46), rgba(190, 18, 60, 0.06) 58%, transparent 72%); }
 
     /* Bottom Controls: Left Joystick + Center 1-Tap Layout Switcher Dock + Right Ergonomic Radial Arcade Pad */
     .touch-controls {
@@ -696,6 +735,14 @@
     .boot-splash.is-error { background: linear-gradient(160deg, #9f1239 0%, #e11d48 55%, #fb7185 100%); }
     .boot-splash.is-error .boot-status { color: #fff1f2; }
     .boot-splash.is-error .boot-bar-fill { animation: none; width: 100%; background: #fff1f2; }
+    .boot-escape { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 6px; }
+    .boot-escape[hidden] { display: none; }
+    .boot-store-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 220px; padding: 12px 18px; border-radius: 999px;
+      background: #ffffff; color: #9f1239; font-weight: 900; text-decoration: none;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.2);
+    }
     @keyframes fg-hop { from { transform: translateY(0) scale(1); } to { transform: translateY(-14px) scale(1.12); } }
     @keyframes fg-load { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
 
@@ -887,7 +934,31 @@
       <div class="boot-title">🎪 糖豆人音樂派對世界 3D</div>
       <div class="boot-status" id="bootStatus">Loading… 柴犬角色載入中</div>
       <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+      <div class="boot-escape" id="bootEscape" hidden>
+        <a class="boot-store-btn" id="btnAppStore" href="https://apps.apple.com/app/id0000000000" rel="noopener noreferrer">前往 App Store</a>
+      </div>
     </div>
+    <script>
+      (function () {
+        var STORE = window.NOTES_CHALLENGE_APP_STORE_URL || 'https://apps.apple.com/app/id0000000000';
+        function showFail() {
+          if (window.__ncWorld3dBooted) return;
+          var splash = document.getElementById('bootSplash');
+          var status = document.getElementById('bootStatus');
+          var escapeEl = document.getElementById('bootEscape');
+          var link = document.getElementById('btnAppStore');
+          if (status) status.textContent = '網頁載入唔到';
+          if (link) link.href = STORE;
+          if (escapeEl) escapeEl.hidden = false;
+          if (splash) {
+            splash.classList.add('is-error');
+            splash.classList.remove('done');
+          }
+        }
+        window.__ncShowWebLoadFailure = showFail;
+        window.setTimeout(showFail, 12000);
+      })();
+    </script>
 
     <!-- Stage Flyover Intro Banner & 3-2-1-GO Splash -->
     <div class="stage-intro-banner" id="stageIntroBanner" aria-live="polite">
@@ -938,6 +1009,7 @@
       <div id="boardRows"></div>
       <button type="button" class="full-board-btn" id="btnOpenFullBoard">📋 查看全場 50 人排名</button>
     </aside>
+    <button type="button" class="mobile-rank-btn" id="btnMobileRank">🏆 排行</button>
 
     <!-- Active Music Question Prompt -->
     <section class="prompt-wrap is-hidden" id="partyPrompt" aria-live="polite">
@@ -1018,6 +1090,7 @@
 
     <!-- Center Feedback Banner -->
     <div class="fx-banner" id="fxBanner"></div>
+    <div class="answer-flash" id="answerFlash" aria-hidden="true"></div>
 
     <!-- Bottom Controls: Joystick + 1-Tap Layout Switcher Dock (hidden during playing) + Radial Arcade Button Pad -->
     <div class="touch-controls">
@@ -1107,12 +1180,12 @@
               <small>用 iPad 相機掃碼，免打房號直接進大廳</small>
             </div>
 
-            <div class="picker-label"><span>👥 同場人數規模</span></div>
+            <div class="picker-label"><span>👥 練習機械人（唔計名次，預設僅真人）</span></div>
             <div class="seg-grid-4" id="crowdPicker">
-              <button type="button" class="seg-btn active" data-crowd="50">🏟️ 50人</button>
-              <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
+              <button type="button" class="seg-btn active" data-crowd="0">👤 僅真人</button>
               <button type="button" class="seg-btn" data-crowd="12">🤖 12人</button>
-              <button type="button" class="seg-btn" data-crowd="0">👤 僅真人</button>
+              <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
+              <button type="button" class="seg-btn" data-crowd="50">🏟️ 50人</button>
             </div>
 
             <div class="fg-show-summary">
@@ -1323,12 +1396,12 @@
           </label>
         </div>
 
-        <div class="picker-label"><span>4. 場內人數規模</span></div>
+        <div class="picker-label"><span>4. 練習機械人（跟房間設定；排行只計真人）</span></div>
         <div class="seg-grid-4" id="modalCrowdGrid">
-          <button type="button" class="seg-btn active" data-crowd="50">🏟️ 50人滿場</button>
-          <button type="button" class="seg-btn" data-crowd="30">🎪 30人全班</button>
-          <button type="button" class="seg-btn" data-crowd="12">🤖 12人小組</button>
-          <button type="button" class="seg-btn" data-crowd="0">👤 僅真人</button>
+          <button type="button" class="seg-btn active" data-crowd="0">👤 僅真人</button>
+          <button type="button" class="seg-btn" data-crowd="12">🤖 12人</button>
+          <button type="button" class="seg-btn" data-crowd="30">🎪 30人</button>
+          <button type="button" class="seg-btn" data-crowd="50">🏟️ 50人</button>
         </div>
 
         <div class="cpb-actions" style="justify-content:flex-end; margin-top:8px;">
@@ -1793,7 +1866,25 @@
     // =========================================================================
     const stage = document.getElementById('gameStage');
     const canvas = document.getElementById('glCanvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    if (window.__ncWorld3dScriptFailed || typeof THREE === 'undefined') {
+      if (window.__ncShowWebLoadFailure) window.__ncShowWebLoadFailure();
+      return;
+    }
+    let renderer;
+    try {
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+      if (!gl) throw new Error('no-webgl');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      if (window.__ncShowWebLoadFailure) window.__ncShowWebLoadFailure();
+      return;
+    }
+    canvas.addEventListener('webglcontextlost', (ev) => {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      window.__ncWorld3dBooted = false;
+      if (window.__ncShowWebLoadFailure) window.__ncShowWebLoadFailure();
+    }, false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(stage.clientWidth || window.innerWidth, stage.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = true;
@@ -1883,21 +1974,17 @@
 
     function dismissPartyLoadOverlay() {
       const splash = document.getElementById('bootSplash');
-      if (!splash || !partyShibaGeo) return;
+      if (!splash || !partyShibaGeo || partyShibaLoadFailed) return;
+      window.__ncWorld3dBooted = true;
       splash.classList.remove('is-error');
       splash.classList.add('done');
     }
 
     function showPartyLoadError(message) {
       partyShibaLoadFailed = true;
-      const splash = document.getElementById('bootSplash');
+      if (window.__ncShowWebLoadFailure) window.__ncShowWebLoadFailure();
       const status = document.getElementById('bootStatus');
-      if (status) status.textContent = message;
-      if (splash) {
-        splash.classList.add('is-error');
-        splash.classList.remove('done');
-        splash.setAttribute('aria-live', 'assertive');
-      }
+      if (status && message) status.textContent = '網頁載入唔到';
     }
 
     function partyPatternId(pattern) {
@@ -2297,20 +2384,28 @@
 
     function makeNameSprite(name, isMe) {
       const c = document.createElement('canvas');
-      c.width = 224; c.height = 56;
+      c.width = 384; c.height = 96;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = isMe ? 'rgba(236, 72, 153, 0.94)' : 'rgba(15, 23, 42, 0.76)';
-      drawRoundRect(ctx, 8, 8, 208, 40, 20);
+      const label = Array.from(String(name || '玩家')).slice(0, 12).join('');
+      const bot = label.indexOf('🤖') >= 0;
+      ctx.fillStyle = isMe ? 'rgba(236, 72, 153, 0.96)' : (bot ? 'rgba(30, 41, 59, 0.92)' : 'rgba(15, 23, 42, 0.9)');
+      drawRoundRect(ctx, 6, 10, 372, 76, 30);
       ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.font = `800 21px 'Inter', 'Noto Sans TC', sans-serif`;
+      ctx.font = `900 34px 'Inter', 'Noto Sans TC', sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(name || '玩家').slice(0, 10), 112, 29);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeText(label, 192, 48);
+      ctx.fillText(label, 192, 48);
       const tex = new THREE.CanvasTexture(c);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-      sp.scale.set(isMe ? 2.35 : 2.0, isMe ? 0.58 : 0.5, 1);
-      sp.position.y = 2.62;
+      sp.scale.set(isMe ? 2.85 : 2.55, isMe ? 0.72 : 0.64, 1);
+      sp.position.y = 3.05;
       return sp;
     }
 
@@ -2633,7 +2728,7 @@
         fog: 0xc48472, fogDensity: 0.011, bg: 0x3a2d86,
         skyTop: '#3a2d86', skyBot: '#ff8d4a',
         hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.7,
-        sun: 0xffc48a, sunI: 1.12, pitch: 0.3, dist: 13.2
+        sun: 0xffc48a, sunI: 1.12, pitch: 0.42, dist: 16.8
       }
     };
     function applySceneLook(kind) {
@@ -2873,23 +2968,34 @@
         const label = list[idx];
         const fontPx = label.length > 8 ? 30 : (label.length > 5 ? 36 : 48);
         const topTex = makeLabelTexture(label, '#ffffff', '#0f172a', 256, 256, fontPx, hexCss);
-        const sideMat = new THREE.MeshStandardMaterial({ color, roughness: 0.66, metalness: 0 });
-        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.58, metalness: 0 });
+        const sideMat = new THREE.MeshStandardMaterial({
+          color, emissive: color, emissiveIntensity: 0.22, roughness: 0.42, metalness: 0
+        });
+        const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.48, metalness: 0, emissive: color, emissiveIntensity: 0.08 });
+        const rimMat = new THREE.MeshStandardMaterial({
+          color, emissive: color, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0
+        });
 
         const tileGroup = new THREE.Group();
         const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(METRICS.tileSize, 0.64, METRICS.tileSize),
+          new THREE.BoxGeometry(METRICS.tileSize, 0.82, METRICS.tileSize),
           [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
         );
-        mesh.position.y = 0.32;
+        mesh.position.y = 0.5;
+        mesh.castShadow = true;
         mesh.receiveShadow = true;
+        const rim = new THREE.Mesh(
+          new THREE.BoxGeometry(METRICS.tileSize + 0.34, 0.2, METRICS.tileSize + 0.34),
+          rimMat
+        );
+        rim.position.y = 0.12;
 
         const signTex = makeLabelTexture(label, 'rgba(255,255,255,0.95)', '#0f172a', 260, 78, label.length > 8 ? 27 : 33, hexCss);
         const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
         sign.scale.set(3.4, 1.02, 1);
         sign.position.y = 3.25;
 
-        tileGroup.add(mesh, sign);
+        tileGroup.add(mesh, rim, sign);
         tileGroup.position.set(x, 0, z);
         modeArenaGroup.add(tileGroup);
 
@@ -3271,8 +3377,10 @@
     const initMode = Logic.MODE_CONFIG[urlModeParam] ? urlModeParam : 'tiles';
     const initTopic = Logic.TOPIC_META[urlParams.get('topic')] ? urlParams.get('topic') : 'mixed';
     const initLevel = Logic.LEVEL_META[urlParams.get('level')] ? urlParams.get('level') : 'auto';
-    const initCrowdParam = parseInt(urlParams.get('crowd') || '50', 10);
-    const initCrowd = [0, 12, 30, 50].includes(initCrowdParam) ? initCrowdParam : 50;
+    const crowdQuery = urlParams.get('crowd');
+    const initCrowd = Logic.normalizeCrowdTarget(
+      crowdQuery == null || crowdQuery === '' ? Logic.CLASSROOM_CROWD_DEFAULT : crowdQuery
+    );
     const initStages = initMode === 'free'
       ? []
       : (initMode === 'mix'
@@ -3388,13 +3496,39 @@
     document.querySelectorAll('#lobbyModePicker .mode-card-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.mode === state.modeState.mode);
     });
-    document.querySelectorAll('#crowdPicker .seg-btn').forEach((b) => {
-      b.classList.toggle('active', parseInt(b.dataset.crowd, 10) === state.targetCrowd);
-    });
+    function syncCrowdPickers() {
+      const crowd = Logic.normalizeCrowdTarget(state.targetCrowd);
+      state.targetCrowd = crowd;
+      document.querySelectorAll('#crowdPicker .seg-btn, #modalCrowdGrid .seg-btn').forEach((b) => {
+        b.classList.toggle('active', parseInt(b.dataset.crowd, 10) === crowd);
+      });
+    }
+    syncCrowdPickers();
 
     function updatePlayerCountHud() {
-      const total = 1 + remotePlayers.size + bots.length;
-      document.getElementById('hudPlayers').textContent = `${total} / ${METRICS.maxPlayers}`;
+      const humans = 1 + remotePlayers.size;
+      const botN = bots.length;
+      const el = document.getElementById('hudPlayers');
+      el.textContent = botN > 0 ? `真人 ${humans} · 🤖 ${botN}` : `真人 ${humans}`;
+    }
+
+    function collectStandingEntries() {
+      const entries = [{
+        id: state.serverPlayerId, name: player.name, score: state.score,
+        isMe: true, isRemote: false, isHost: state.isHost, spectating: state.spectating, isBot: false
+      }];
+      remotePlayers.forEach((rp) => entries.push({
+        id: rp.id, name: rp.name, score: rp.score || 0,
+        isMe: false, isRemote: true, isHost: !!rp.isHost, spectating: !!rp.spectating, isBot: false
+      }));
+      bots.forEach((b) => entries.push({
+        id: '', name: b.name, score: b.score || 0, isMe: false, isRemote: false, isHost: false, spectating: false, isBot: true
+      }));
+      return entries;
+    }
+
+    function shortLabel(name, maxChars) {
+      return Array.from(String(name || '')).slice(0, maxChars).join('');
     }
 
     function reconcileBotPool() {
@@ -3435,20 +3569,27 @@
 
     const fxBanner = document.getElementById('fxBanner');
     let fxTimer = 0;
+    function flashAnswer(kind) {
+      const el = document.getElementById('answerFlash');
+      if (!el) return;
+      el.className = 'answer-flash show ' + (kind === 'ok' ? 'ok' : 'err');
+      clearTimeout(flashAnswer._t);
+      flashAnswer._t = setTimeout(() => { el.className = 'answer-flash'; }, 520);
+    }
+
     function showBanner(txt, type) {
       fxBanner.textContent = txt;
       fxBanner.className = 'fx-banner show ' + (type || 'ok');
+      if (type === 'ok' || type === 'err') flashAnswer(type);
       clearTimeout(fxTimer);
-      fxTimer = setTimeout(() => fxBanner.classList.remove('show'), 1500);
+      fxTimer = setTimeout(() => fxBanner.classList.remove('show'), type === 'info' ? 1500 : 2200);
     }
 
     const podiumToast = document.getElementById('podiumToast');
     let podiumTimer = 0;
     function triggerPodiumCelebration(showNum) {
-      const entries = [{ name: player.name, score: state.score }];
-      remotePlayers.forEach(rp => entries.push({ name: rp.name, score: rp.score || 0 }));
-      bots.forEach(b => entries.push({ name: b.name, score: b.score || 0 }));
-      entries.sort((a, b) => b.score - a.score);
+      const board = Logic.buildPartyStandings(collectStandingEntries(), { limit: 3 });
+      const entries = board.entries;
       const n1 = entries[0] ? `${entries[0].name}(${entries[0].score})` : '—';
       const n2 = entries[1] ? `${entries[1].name}(${entries[1].score})` : '—';
       const n3 = entries[2] ? `${entries[2].name}(${entries[2].score})` : '—';
@@ -3542,20 +3683,16 @@
     }
 
     function openShowDonePodium() {
-      const entries = [{ name: player.name, score: state.score, isMe: true }];
-      remotePlayers.forEach(rp => entries.push({ name: rp.name, score: rp.score || 0 }));
-      bots.forEach(b => entries.push({ name: b.name, score: b.score || 0 }));
-      entries.sort((a, b) => b.score - a.score || String(a.name).localeCompare(String(b.name)));
-      const shown = entries.slice(0, 50);
-      const myIndex = entries.findIndex((e) => e.isMe);
-      const myRank = myIndex >= 0 ? myIndex + 1 : shown.length;
-      const myScore = myIndex >= 0 ? entries[myIndex].score : state.score;
-      const medals = ['🥇', '🥈', '🥉'];
+      const board = Logic.buildPartyStandings(collectStandingEntries(), { limit: 50 });
+      const shown = board.entries;
+      const myRank = board.myRank || shown.length;
+      const myScore = board.myRank ? board.myScore : state.score;
+      const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
       const host = document.getElementById('showDonePodium');
       if (host) {
-        host.innerHTML = shown.map((e, i) =>
-          `<div class="podium-item ${i < 3 ? ('rank-' + (i + 1)) : ''} ${e.isMe ? 'me' : ''}">` +
-          `<span>${medals[i] || ('#' + (i + 1))} ${escWorldHtml(e.name)}${e.isMe ? '（你）' : ''}</span>` +
+        host.innerHTML = shown.map((e) =>
+          `<div class="podium-item ${e.rank <= 3 ? ('rank-' + e.rank) : ''} ${e.isMe ? 'me' : ''}">` +
+          `<span>${medals[e.rank] || ('#' + e.rank)} ${escWorldHtml(e.name)}${e.isMe ? '（你）' : ''}</span>` +
           `<span>${e.score} 分</span></div>`
         ).join('');
         const mine = host.querySelector('.me');
@@ -3754,6 +3891,10 @@
     }
 
     function isStageLoadHold(nowMs) {
+      // Q1's answer clock is questionEpochMs. The worker sets that to
+      // now + STAGE_LOAD_MS (WORLD_STAGE_LOAD_MS), so this card and the
+      // timer end together. An older worker that starts the clock at
+      // press-Start will not hold the card; that delay has to live on the worker.
       const ms = state.modeState;
       if (!ms || ms.phase !== 'playing') return false;
       if ((Number(ms.questionIndex) || 0) !== 0) return false;
@@ -3961,12 +4102,17 @@
             standingTileLabel = tile.label;
           }
           if (!tile.isCorrect) {
+            tile.sideMat.color.setHex(0xfb7185);
+            tile.sideMat.emissive.setHex(0x9f1239);
+            tile.sideMat.emissiveIntensity = 0.72;
             tile.dropped = true;
             tile.sign.visible = false;
+            if (onThis) spawnBurst(tile.x, 1.2, tile.z, 10);
           } else {
-            tile.sideMat.color.setHex(0x10b981);
-            tile.sideMat.emissive.setHex(0x059669);
-            tile.sideMat.emissiveIntensity = 0.45;
+            tile.sideMat.color.setHex(0x4ade80);
+            tile.sideMat.emissive.setHex(0x15803d);
+            tile.sideMat.emissiveIntensity = 0.72;
+            spawnBurst(tile.x, 1.5, tile.z, 16);
             if (onThis) playerSafe = true;
           }
         });
@@ -4642,8 +4788,11 @@
     document.getElementById('crowdPicker').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-crowd]');
       if (!btn) return;
-      state.targetCrowd = parseInt(btn.dataset.crowd, 10) || 0;
-      document.querySelectorAll('#crowdPicker .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      state.targetCrowd = Logic.normalizeCrowdTarget(btn.dataset.crowd);
+      state.modeState.settings = Object.assign({}, Logic.normalizeWorldSettings(state.modeState.settings), {
+        crowdTarget: state.targetCrowd
+      });
+      syncCrowdPickers();
     });
 
     function returnToLobbyShowcase(tab) {
@@ -4933,16 +5082,18 @@
     document.getElementById('modalCrowdGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-crowd]');
       if (!btn) return;
-      pendingModalCrowd = parseInt(btn.dataset.crowd, 10) || 0;
+      pendingModalCrowd = Logic.normalizeCrowdTarget(btn.dataset.crowd);
       document.querySelectorAll('#modalCrowdGrid .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
     });
 
     async function applyLobbyConfiguration() {
       unlockAudio();
-      state.targetCrowd = pendingModalCrowd;
-      reconcileBotPool();
       if (state.hasSyncedHost && !state.isHost) {
-        showBanner('👥 已更新本機人數設定（關卡由主持／老師同步）', 'info');
+        pendingModalCrowd = Logic.normalizeCrowdTarget(Logic.normalizeWorldSettings(state.modeState.settings).crowdTarget);
+        state.targetCrowd = pendingModalCrowd;
+        syncCrowdPickers();
+        reconcileBotPool();
+        showBanner('人數跟房間設定，學生機唔會自己加機械人。', 'info');
         document.getElementById('modeModal').classList.add('hidden');
         return;
       }
@@ -4951,6 +5102,9 @@
         return;
       }
       const nextSettings = readModalRulesSettings();
+      state.targetCrowd = Logic.normalizeCrowdTarget(nextSettings.crowdTarget);
+      syncCrowdPickers();
+      reconcileBotPool();
       const isFree = pendingStages.length === 0;
       const stagesToSend = isFree ? [] : pendingStages;
       state.modeState = Object.assign({}, state.modeState, {
@@ -5480,10 +5634,12 @@
     document.getElementById('btnSaveQuizReady').addEventListener('click', () => saveEditingQuiz('ready'));
 
     const fullBoardModal = document.getElementById('fullBoardModal');
-    document.getElementById('btnOpenFullBoard').addEventListener('click', () => {
+    function openFullBoard() {
       renderLeaderboards();
       fullBoardModal.classList.remove('hidden');
-    });
+    }
+    document.getElementById('btnOpenFullBoard').addEventListener('click', openFullBoard);
+    document.getElementById('btnMobileRank').addEventListener('click', openFullBoard);
     document.getElementById('btnCloseFullBoard').addEventListener('click', () => fullBoardModal.classList.add('hidden'));
 
     window.addEventListener('resize', () => {
@@ -5525,6 +5681,13 @@
     function applyIncomingModeState(rm) {
       if (!rm || typeof rm !== 'object') return;
       const prev = state.modeState || {};
+      const settings = Logic.normalizeWorldSettings(rm.settings);
+      const roomCrowd = Logic.normalizeCrowdTarget(settings.crowdTarget);
+      if (roomCrowd !== state.targetCrowd) {
+        state.targetCrowd = roomCrowd;
+        syncCrowdPickers();
+        if (state.started) reconcileBotPool();
+      }
       const changed = rm.seq !== prev.seq ||
         rm.seed !== prev.seed ||
         rm.mode !== prev.mode ||
@@ -5536,7 +5699,7 @@
       if (!changed) return;
       const wasOther = rm.hostId && rm.hostId !== state.serverPlayerId && rm.hostId !== myClientId && rm.seq > (prev.seq || 0);
       state.modeState = Object.assign({}, prev, rm, {
-        settings: Logic.normalizeWorldSettings(rm.settings)
+        settings: settings
       });
       state.activeRoundKey = '';
       if (wasOther && rm.phase === 'playing') {
@@ -5754,30 +5917,28 @@
     });
 
     function renderLeaderboards() {
-      const entries = [{ id: state.serverPlayerId, name: player.name, score: state.score, isMe: true, isRemote: false, isHost: state.isHost, spectating: state.spectating }];
-      remotePlayers.forEach(rp => entries.push({ id: rp.id, name: rp.name, score: rp.score || 0, isMe: false, isRemote: true, isHost: !!rp.isHost, spectating: !!rp.spectating }));
-      bots.forEach(b => entries.push({ id: '', name: b.name, score: b.score || 0, isMe: false, isRemote: false, isHost: false, spectating: false }));
-      entries.sort((a, b) => b.score - a.score);
-      state.leaderName = entries[0] && entries[0].score > 0 ? entries[0].name : '';
+      const raw = collectStandingEntries();
+      const full = Logic.buildPartyStandings(raw, { limit: 50 });
+      const mini = Logic.buildPartyStandings(raw, { limit: 6 });
+      state.leaderName = full.entries[0] && full.entries[0].score > 0 ? full.entries[0].name : '';
 
-      const myRankIdx = entries.findIndex(e => e.isMe);
-      let miniHtml = entries.slice(0, 6).map((e, i) => {
-        const prefix = i === 0 && e.score > 0 ? '👑 ' : `${i + 1}. `;
-        return `<div class="board-row ${e.isMe ? 'me' : ''}"><span>${prefix}${escWorldHtml(e.name.slice(0, 8))}</span><span>${e.score}</span></div>`;
+      let miniHtml = mini.entries.filter((e) => !(mini.pinnedSelf && e.isMe)).map((e) => {
+        const prefix = e.rank === 1 && e.score > 0 ? '👑 ' : `${e.rank}. `;
+        return `<div class="board-row ${e.isMe ? 'me' : ''}"><span>${prefix}${escWorldHtml(shortLabel(e.name, 8))}</span><span>${e.score}</span></div>`;
       }).join('');
-
-      if (myRankIdx >= 6) {
-        const meEntry = entries[myRankIdx];
-        miniHtml += `<div class="board-row pinned-me"><span>#${myRankIdx + 1}/${entries.length} ${escWorldHtml(meEntry.name.slice(0, 6))}</span><span>${meEntry.score}</span></div>`;
+      if (mini.pinnedSelf) {
+        const meEntry = mini.entries[mini.entries.length - 1];
+        miniHtml += `<div class="board-row pinned-me"><span>#${meEntry.rank}/${mini.total} ${escWorldHtml(shortLabel(meEntry.name, 6))}</span><span>${meEntry.score}</span></div>`;
       }
       document.getElementById('boardRows').innerHTML = miniHtml;
 
       if (!fullBoardModal.classList.contains('hidden')) {
         const room = getActiveRoomCode();
-        document.getElementById('fullBoardSub').textContent = `房間 ${room} · 同場共 ${entries.length} 位玩家${state.isHost ? '（你是主持）' : ''}`;
-        document.getElementById('fullBoardGrid').innerHTML = entries.map((e, i) => {
-          const prefix = i === 0 && e.score > 0 ? '👑 ' : `${i + 1}. `;
-          const tag = (e.isHost ? ' ⭐主持' : '') + (e.spectating ? ' 👀旁觀' : '');
+        const botNote = bots.length ? ` · 🤖 ${bots.length} 練習機械人唔計名次` : '';
+        document.getElementById('fullBoardSub').textContent = `房間 ${room} · 真人 ${full.total} 名${botNote}${state.isHost ? '（你是主持）' : ''}`;
+        document.getElementById('fullBoardGrid').innerHTML = full.entries.map((e) => {
+          const prefix = e.rank === 1 && e.score > 0 ? '👑 ' : `${e.rank}. `;
+          const tag = (e.isHost ? ' ⭐主持' : '') + (e.spectating ? ' 👀旁觀' : '') + (e.isMe && full.pinnedSelf ? ' （你）' : '');
           const kickBtn = state.isHost && e.isRemote ? ` <button type="button" data-kick-id="${escWorldHtml(e.id)}" style="margin-left:6px;padding:2px 7px;border-radius:8px;border:0;background:#fee2e2;color:#b91c1c;font-weight:800;cursor:pointer;font-size:11px;">踢除</button>` : '';
           return `<div class="board-row ${e.isMe ? 'me' : ''}"><span>${prefix}${escWorldHtml(e.name)}${tag}</span><span>${e.score} 分${kickBtn}</span></div>`;
         }).join('');
@@ -6081,7 +6242,7 @@
       const tags = new Set();
       for (let i = 0; i < ranked.length; i++) {
         if (rigs.size < 11 && ranked[i].slot) rigs.add(ranked[i].slot);
-        if (tags.size < 12) tags.add(ranked[i].ent);
+        if (tags.size < 6) tags.add(ranked[i].ent);
       }
       state.nameTagAllow = tags;
       partyShibaSlots.forEach((slot) => {
@@ -6664,19 +6825,24 @@
           camX *= camK;
           camZ *= camK;
         }
-        const floorCam = state.visualScene === 'play' ? 1.35 : 2.7;
+        const chase = state.visualScene === 'play' && state.flyoverTimer <= 0;
+        const floorCam = chase ? 1.25 : 2.7;
         if (camY < floorCam) camY = floorCam;
         _camVec.set(camX, camY, camZ);
         const lookR = METRICS.islandRadius - 8;
         let lookX = player.x;
         let lookZ = player.z;
+        if (chase) {
+          lookX += Math.sin(player.yaw) * 0.9;
+          lookZ += Math.cos(player.yaw) * 0.9;
+        }
         const lookH = Math.hypot(lookX, lookZ);
         if (lookH > lookR && lookH > 0.001) {
           lookX *= lookR / lookH;
           lookZ *= lookR / lookH;
         }
-        _lookVec.set(lookX, Math.max(1.15, player.y + 1.3), lookZ);
-        camera.position.lerp(_camVec, Math.min(1, dt * 11));
+        _lookVec.set(lookX, Math.max(1.15, player.y + (chase ? 1.25 : 1.3)), lookZ);
+        camera.position.lerp(_camVec, Math.min(1, dt * (chase ? 16 : 11)));
         camera.lookAt(_lookVec);
       }
 

@@ -206,6 +206,20 @@
   var BOT_SKINS = [0xf472b6, 0x38bdf8, 0xa855f7, 0x10b981, 0xf59e0b, 0x22d3ee, 0xf43f5e, 0x818cf8, 0xfacc15, 0x34d399];
   var BOT_HATS = ['headphones', 'crown', 'conductor', 'star', 'none'];
 
+  var CLASSROOM_CROWD_DEFAULT = 0;
+  var VALID_CROWD_TARGETS = [0, 12, 30, 50];
+
+  function normalizeCrowdTarget(raw) {
+    var n = Math.floor(Number(raw));
+    return VALID_CROWD_TARGETS.indexOf(n) >= 0 ? n : CLASSROOM_CROWD_DEFAULT;
+  }
+
+  function botDisplayName(name) {
+    var s = String(name == null ? '' : name).trim();
+    if (!s) s = '機械人';
+    return s.indexOf('🤖') === 0 ? s : ('🤖 ' + s);
+  }
+
   function generateBotRoster(count) {
     var n = Math.max(0, Math.min(49, Math.floor(Number(count) || 0)));
     var list = [];
@@ -215,12 +229,61 @@
       var cls = CLASSES[i % CLASSES.length];
       list.push({
         index: i + 1,
-        name: sur + giv + '·' + cls,
+        name: botDisplayName(sur + giv + '·' + cls),
         skin: BOT_SKINS[i % BOT_SKINS.length],
-        hat: BOT_HATS[i % BOT_HATS.length]
+        hat: BOT_HATS[i % BOT_HATS.length],
+        isBot: true
       });
     }
     return list;
+  }
+
+  /**
+   * Class standings count humans only. Bots never take a rank.
+   * The visible window is at most `limit` (≤50). If the local player
+   * sits past that window, they are appended and pinnedSelf is true.
+   */
+  function buildPartyStandings(entries, opts) {
+    var limitRaw = opts && opts.limit != null ? Number(opts.limit) : 50;
+    var limit = Math.max(1, Math.min(50, Math.floor(limitRaw) || 50));
+    var humans = [];
+    var list = Array.isArray(entries) ? entries : [];
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (!e || e.isBot) continue;
+      humans.push({
+        id: e.id || '',
+        name: String(e.name || '玩家'),
+        score: Number(e.score) || 0,
+        isMe: !!e.isMe,
+        isHost: !!e.isHost,
+        spectating: !!e.spectating,
+        isRemote: !!e.isRemote,
+        isBot: false
+      });
+    }
+    humans.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    var myIndex = -1;
+    for (var j = 0; j < humans.length; j++) {
+      humans[j].rank = j + 1;
+      if (humans[j].isMe && myIndex < 0) myIndex = j;
+    }
+    var shown = humans.slice(0, limit);
+    var pinnedSelf = false;
+    if (myIndex >= limit) {
+      shown.push(humans[myIndex]);
+      pinnedSelf = true;
+    }
+    return {
+      entries: shown,
+      total: humans.length,
+      myRank: myIndex >= 0 ? myIndex + 1 : 0,
+      myScore: myIndex >= 0 ? humans[myIndex].score : 0,
+      pinnedSelf: pinnedSelf
+    };
   }
 
   var MODE_CONFIG = {
@@ -475,8 +538,6 @@
     var src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
     var roundSecRaw = Number(src.roundSec);
     var revealSecRaw = Number(src.revealSec);
-    var crowdRaw = Math.floor(Number(src.crowdTarget));
-    var validCrowds = [0, 12, 30, 50];
     return {
       roundSec: (Number.isFinite(roundSecRaw) && roundSecRaw >= 5 && roundSecRaw <= 60) ? Number(roundSecRaw.toFixed(1)) : 0,
       revealSec: (Number.isFinite(revealSecRaw) && revealSecRaw >= 1 && revealSecRaw <= 15) ? Number(revealSecRaw.toFixed(1)) : 0,
@@ -485,7 +546,7 @@
       shuffleOptions: src.shuffleOptions !== false,
       showLeaderboard: src.showLeaderboard !== false,
       autoAdvance: src.autoAdvance !== false,
-      crowdTarget: validCrowds.indexOf(crowdRaw) >= 0 ? crowdRaw : 0
+      crowdTarget: normalizeCrowdTarget(src.crowdTarget)
     };
   }
 
@@ -1412,6 +1473,10 @@
 
   return {
     STAGE_LOAD_MS: STAGE_LOAD_MS,
+    CLASSROOM_CROWD_DEFAULT: CLASSROOM_CROWD_DEFAULT,
+    normalizeCrowdTarget: normalizeCrowdTarget,
+    botDisplayName: botDisplayName,
+    buildPartyStandings: buildPartyStandings,
     ARENA_METRICS: ARENA_METRICS,
     DEFAULT_STAGE_QUESTIONS: DEFAULT_STAGE_QUESTIONS,
     SCORED_MODES: SCORED_MODES,
