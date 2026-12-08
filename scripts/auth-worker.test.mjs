@@ -399,6 +399,8 @@ test('mergeProfiles keeps higher bests and does not wipe text with blanks', () =
 test('allowedOrigin permits the classroom sites and localhost only', () => {
   assert.equal(allowedOrigin('https://musiceducation.github.io'), 'https://musiceducation.github.io');
   assert.equal(allowedOrigin('https://noteschallenge.vercel.app'), 'https://noteschallenge.vercel.app');
+  assert.equal(allowedOrigin('https://nc-git-cursor-lobby-islan-0110b7-kennethchan6392-hashs-projects.vercel.app'), 'https://nc-git-cursor-lobby-islan-0110b7-kennethchan6392-hashs-projects.vercel.app');
+  assert.equal(allowedOrigin('https://evil.vercel.app.example'), '');
   assert.equal(allowedOrigin('http://localhost:4173'), 'http://localhost:4173');
   assert.equal(allowedOrigin('http://127.0.0.1:8080'), 'http://127.0.0.1:8080');
   assert.equal(allowedOrigin('https://evil.example'), '');

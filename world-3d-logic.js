@@ -16,6 +16,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  var DEFAULT_STAGE_QUESTIONS = 10;
+
   var ARENA_METRICS = {
     maxPlayers: 50,
     islandRadius: 38.0,
@@ -355,6 +357,8 @@
       { level: 'basic', title: '聆聽音程：兩個音相差一個八度是？', ans: '純八度 P8', pool: ['純八度 P8', '純五度 P5', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '大七度 M7', '同度 P1'], seq: [261.63, 523.25] },
       { level: 'basic', title: '聆聽音程：號角般寬廣協和的 C → G 是？', ans: '純五度 P5', pool: ['純五度 P5', '純八度 P8', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '小二度 m2', '大七度 M7'], seq: [261.63, 392.00] },
       { level: 'basic', title: '聆聽音程：明亮溫暖的 Do → Mi 是？', ans: '大三度 M3', pool: ['大三度 M3', '小三度 m3', '純五度 P5', '純四度 P4', '純八度 P8', '大二度 M2', '小二度 m2', '大六度 M6', '小七度 m7'], seq: [261.63, 329.63] },
+      { level: 'basic', title: '聆聽音程：相鄰的 Do → Re 是？', ans: '大二度 M2', pool: ['大二度 M2', '小二度 m2', '大三度 M3', '純四度 P4', '純五度 P5', '純八度 P8', '小三度 m3', '大六度 M6', '同度 P1'], seq: [261.63, 293.66] },
+      { level: 'basic', title: '聆聽音程：明亮的 Do → La 是？', ans: '大六度 M6', pool: ['大六度 M6', '小六度 m6', '純五度 P5', '大三度 M3', '純四度 P4', '純八度 P8', '大七度 M7', '小三度 m3', '大二度 M2'], seq: [261.63, 440.00] },
       { level: 'advanced', title: '聆聽音程：柔和略帶憂傷的 C → E♭ 是？', ans: '小三度 m3', pool: ['小三度 m3', '大三度 M3', '純四度 P4', '純五度 P5', '大二度 M2', '小二度 m2', '純八度 P8', '大六度 M6', '增四度 A4'], seq: [261.63, 311.13] },
       { level: 'advanced', title: '聆聽和弦：緊張收縮的 C - E♭ - G♭ 是？', ans: '減三和弦 Dim', pool: ['減三和弦 Dim', '增三和弦 Aug', '大三和弦 Major', '小三和弦 Minor', '屬七和弦 Dom7', '大七和弦 Maj7', '純五度 P5', '純四度 P4', '掛留和弦'], chord: [261.63, 311.13, 369.99] },
       { level: 'advanced', title: '聆聽和弦：充滿解決傾向的四音和弦是？', ans: '屬七和弦 Dom7', pool: ['屬七和弦 Dom7', '大三和弦 Major', '小三和弦 Minor', '減三和弦 Dim', '增三和弦 Aug', '純八度 P8', '純五度 P5', '小二度 m2', '空五度和弦'], chord: [261.63, 329.63, 392.00, 466.16] },
@@ -677,7 +681,7 @@
       if (clean.length) return clean;
     }
     var m = (modeState && SCORED_MODES.indexOf(modeState.mode) >= 0) ? modeState.mode : 'tiles';
-    return [{ mode: m, questionIds: [], questionCount: 5 }];
+    return [{ mode: m, questionIds: [], questionCount: DEFAULT_STAGE_QUESTIONS }];
   }
 
   function getStageQuestionOrder(modeState, stageIndex) {
@@ -705,7 +709,7 @@
     var stages = resolveStagesForModeState(modeState);
     var stage = stages[stageIndex] || stages[0];
     if (stage.questionCount > 0) return stage.questionCount;
-    return 5;
+    return DEFAULT_STAGE_QUESTIONS;
   }
 
   function computeSyncedRound(modeState, syncedNowMs) {
@@ -1030,6 +1034,13 @@
     return basicOnly.length ? basicOnly : items;
   }
 
+  var MIXED_TOPIC_ORDER = ['notes', 'rhythm', 'ear', 'terms'];
+
+  function bankForMixedQuestion(questionIndex) {
+    var q = Math.max(0, Math.floor(Number(questionIndex) || 0));
+    return MIXED_TOPIC_ORDER[q % MIXED_TOPIC_ORDER.length];
+  }
+
   function generateRoundChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts) {
     var rng = createSeededRng(roundSeed || 1);
     var normTopic = TOPIC_META[topic] ? topic : 'mixed';
@@ -1087,19 +1098,19 @@
       };
     }
 
+    var qIndex = Math.max(0, Math.floor(Number(opts && opts.questionIndex) || 0));
+    var sourceTopic = normTopic;
     var bank = [];
     if (normTopic === 'mixed') {
-      bank = bank.concat(
-        filterByDifficulty(QUESTION_BANK.notes, diffArg),
-        filterByDifficulty(QUESTION_BANK.rhythm, diffArg),
-        filterByDifficulty(QUESTION_BANK.ear, diffArg),
-        filterByDifficulty(QUESTION_BANK.terms, diffArg)
-      );
+      sourceTopic = bankForMixedQuestion(qIndex);
+      bank = filterByDifficulty(QUESTION_BANK[sourceTopic], diffArg);
     } else {
       bank = filterByDifficulty(QUESTION_BANK[normTopic] || QUESTION_BANK.notes, diffArg);
     }
 
-    var q = bank[Math.floor(rng() * bank.length)];
+    var q = normTopic === 'mixed'
+      ? bank[Math.floor(qIndex / MIXED_TOPIC_ORDER.length) % bank.length]
+      : bank[Math.floor(rng() * bank.length)];
     var distractors = shuffleWithRng(
       q.pool.filter(function (opt) { return opt !== q.ans; }),
       rng
@@ -1125,7 +1136,8 @@
       acc: q.acc || '',
       chord: q.chord || null,
       seq: q.seq || null,
-      audio: q.audio || null
+      audio: q.audio || null,
+      sourceTopic: sourceTopic
     };
   }
 
@@ -1250,7 +1262,8 @@
       ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
       : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
     return generateRoundChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
-      shuffleOptions: settings.shuffleOptions
+      shuffleOptions: settings.shuffleOptions,
+      questionIndex: roundInfo.questionIndex
     });
   }
 
@@ -1278,8 +1291,124 @@
     return { hit: true, pushX: pushX, pushZ: pushZ };
   }
 
+  /**
+   * Tiles-mode center square is a pit only during a live round that still has
+   * answer tiles. Lobby / between / done clear those tiles but keep
+   * effectiveMode === 'tiles', so the island deck must stay solid there.
+   */
+  function tilesPitIsOpen(ctx) {
+    var c = ctx || {};
+    if (c.effectiveMode !== 'tiles') return false;
+    if (c.mode === 'free') return false;
+    var phase = c.roomPhase || 'playing';
+    if (phase === 'lobby' || phase === 'between' || phase === 'done' || phase === 'free') return false;
+    return (Number(c.tileCount) || 0) > 0;
+  }
+
+  /**
+   * Floor Y inside the island, or null over a real abyss (island rim, or the
+   * live tiles pit). Waiting phases and an empty tile arena stay at deck 0.
+   * ctx.tiles / pianoKeys / freezeZones are the live colliders; crownActive
+   * is true only while the pyramid is built.
+   */
+  function resolveSurfaceHeight(x, z, currentY, ctx) {
+    var c = ctx || {};
+    var m = ARENA_METRICS;
+    if (Math.hypot(x, z) > m.islandRadius - 0.5) return null;
+    var eff = c.effectiveMode;
+    var y = Number(currentY);
+    if (y !== y) y = 0;
+
+    if (eff === 'tiles' && c.mode !== 'free') {
+      var tiles = c.tiles || [];
+      var halfTile = m.tileSize * 0.52;
+      for (var i = 0; i < tiles.length; i++) {
+        var t = tiles[i];
+        if (!t.dropped && Math.abs(x - t.x) <= halfTile && Math.abs(z - t.z) <= halfTile) return 0.62;
+      }
+      if (tilesPitIsOpen({
+        effectiveMode: eff,
+        mode: c.mode,
+        roomPhase: c.roomPhase,
+        tileCount: tiles.length
+      }) && Math.abs(x) <= m.tilePitHalf && Math.abs(z) <= m.tilePitHalf) return null;
+      return 0;
+    }
+
+    var keys = c.pianoKeys;
+    if (eff === 'piano' && keys && keys.length) {
+      for (var k = keys.length - 1; k >= 0; k--) {
+        var key = keys[k];
+        if (key.sunk) continue;
+        if (Math.abs(x - key.x) <= key.w * 0.52 && Math.abs(z - key.z) <= key.d * 0.52) {
+          if (y >= key.topY - 0.68) return key.topY;
+          return 0;
+        }
+      }
+      return 0;
+    }
+
+    if (eff === 'crown' && c.crownActive) {
+      var r = Math.hypot(x, z);
+      var tiers = m.crownTiers;
+      for (var ti = tiers.length - 1; ti >= 0; ti--) {
+        var tier = tiers[ti];
+        if (r <= tier.radius && y >= tier.height - 0.72) return tier.height;
+      }
+      return 0;
+    }
+
+    var zones = c.freezeZones;
+    if (eff === 'freeze' && zones && zones.length) {
+      for (var zi = 0; zi < zones.length; zi++) {
+        var zn = zones[zi];
+        if (Math.hypot(x - zn.x, z - zn.z) <= zn.radius + 0.25) return zn.topY;
+      }
+      return 0;
+    }
+
+    if (eff === 'gates' && c.gatesActive && Math.abs(x) <= 17.5 && Math.abs(z + 13.5) <= 2.1) return 0.45;
+    if (eff === 'turntable' && c.turntableActive && Math.hypot(x, z) <= m.turntableRadius) return 0.36;
+    return 0;
+  }
+
+  function shouldJumpTilePit(x, z, nextX, nextZ, groundHere, groundAhead, pitOpen, onFloor) {
+    if (!onFloor || !pitOpen || groundHere === null || groundAhead !== null) return false;
+    var h = ARENA_METRICS.tilePitHalf;
+    return Math.abs(nextX) <= h && Math.abs(nextZ) <= h;
+  }
+
+  /** Horizontal boost sized to the tiles-pit air time (vy 11.4, gravity 28.5). */
+  function tilePitJumpImpulse(x, z, tx, tz) {
+    var dx = tx - x;
+    var dz = tz - z;
+    var d = Math.hypot(dx, dz) || 1;
+    var air = 0.8;
+    var travel = Math.min(d, 9.2);
+    var speed = Math.max(7.2, travel / air);
+    return { vx: (dx / d) * speed, vz: (dz / d) * speed, vy: 11.4 };
+  }
+
+  /**
+   * Lift someone who is already below the deck or off the island back onto
+   * solid ground. Used when a waiting phase closes the tiles pit.
+   */
+  function pullOntoWaitingDeck(x, z, y, slotIndex) {
+    var inside = Math.hypot(x, z) <= ARENA_METRICS.islandRadius - 0.5;
+    if (y >= -0.2 && inside) return null;
+    var nx = x;
+    var nz = z;
+    if (!inside || y < -1) {
+      var sp = computeSpawnSlot(slotIndex || 0, 'tiles');
+      nx = sp.x;
+      nz = sp.z;
+    }
+    return { x: nx, z: nz, y: 0.4, vy: 0 };
+  }
+
   return {
     ARENA_METRICS: ARENA_METRICS,
+    DEFAULT_STAGE_QUESTIONS: DEFAULT_STAGE_QUESTIONS,
     SCORED_MODES: SCORED_MODES,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     ESCALATION_TIERS: ESCALATION_TIERS,
@@ -1290,6 +1419,8 @@
     LEVEL_META: LEVEL_META,
     PIANO_QUESTIONS: PIANO_QUESTIONS,
     QUESTION_BANK: QUESTION_BANK,
+    MIXED_TOPIC_ORDER: MIXED_TOPIC_ORDER,
+    bankForMixedQuestion: bankForMixedQuestion,
     CROWN_CHALLENGES: CROWN_CHALLENGES,
     hashSeed: hashSeed,
     createSeededRng: createSeededRng,
@@ -1313,6 +1444,11 @@
     generateRoundChallenge: generateRoundChallenge,
     resolveSnapshotChallenge: resolveSnapshotChallenge,
     resolveSyncedChallenge: resolveSyncedChallenge,
-    checkSweeperCollision: checkSweeperCollision
+    checkSweeperCollision: checkSweeperCollision,
+    tilesPitIsOpen: tilesPitIsOpen,
+    resolveSurfaceHeight: resolveSurfaceHeight,
+    shouldJumpTilePit: shouldJumpTilePit,
+    tilePitJumpImpulse: tilePitJumpImpulse,
+    pullOntoWaitingDeck: pullOntoWaitingDeck
   };
 });

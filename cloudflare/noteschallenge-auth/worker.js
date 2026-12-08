@@ -369,6 +369,7 @@ export function allowedOrigin(origin) {
   const o = text(origin);
   if (o === 'https://musiceducation.github.io') return o;
   if (o === 'https://noteschallenge.vercel.app') return o;
+  if (/^https:\/\/[a-z0-9.-]+\.vercel\.app$/.test(o) && o.indexOf('..') === -1) return o;
   if (/^http:\/\/localhost(?::\d+)?$/.test(o)) return o;
   if (/^http:\/\/127\.0\.0\.1(?::\d+)?$/.test(o)) return o;
   if (o === 'https://localhost' || o === 'capacitor://localhost' || o === 'ionic://localhost') return o;
@@ -2599,6 +2600,8 @@ const VALID_WORLD_LEVELS = new Set(['auto', 'basic', 'advanced']);
 const VALID_WORLD_HATS = new Set(['none', 'headphones', 'crown', 'conductor', 'star', 'note']);
 const VALID_WORLD_PATTERNS = new Set(['solid', 'stripes', 'dots', 'star']);
 const VALID_WORLD_FACES = new Set(['happy', 'cool', 'star', 'wink']);
+const VALID_WORLD_SPECIES = new Set(['shiba', 'cat', 'panda', 'bunny']);
+const WORLD_DEFAULT_STAGE_QUESTIONS = 10;
 const WORLD_MIX_ROTATION = ['tiles', 'piano', 'gates', 'turntable', 'crown'];
 const WORLD_QUIZ_MAX_BYTES = 100000;
 const WORLD_MODE_TIMINGS = {
@@ -2680,6 +2683,8 @@ const WORLD_QUESTION_BANK = {
     { level: 'basic', ans: '純八度 P8', pool: ['純八度 P8', '純五度 P5', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '大七度 M7', '同度 P1'] },
     { level: 'basic', ans: '純五度 P5', pool: ['純五度 P5', '純八度 P8', '大三度 M3', '小三度 m3', '純四度 P4', '大二度 M2', '大六度 M6', '小二度 m2', '大七度 M7'] },
     { level: 'basic', ans: '大三度 M3', pool: ['大三度 M3', '小三度 m3', '純五度 P5', '純四度 P4', '純八度 P8', '大二度 M2', '小二度 m2', '大六度 M6', '小七度 m7'] },
+    { level: 'basic', ans: '大二度 M2', pool: ['大二度 M2', '小二度 m2', '大三度 M3', '純四度 P4', '純五度 P5', '純八度 P8', '小三度 m3', '大六度 M6', '同度 P1'] },
+    { level: 'basic', ans: '大六度 M6', pool: ['大六度 M6', '小六度 m6', '純五度 P5', '大三度 M3', '純四度 P4', '純八度 P8', '大七度 M7', '小三度 m3', '大二度 M2'] },
     { level: 'advanced', ans: '小三度 m3', pool: ['小三度 m3', '大三度 M3', '純四度 P4', '純五度 P5', '大二度 M2', '小二度 m2', '純八度 P8', '大六度 M6', '增四度 A4'] },
     { level: 'advanced', ans: '減三和弦 Dim', pool: ['減三和弦 Dim', '增三和弦 Aug', '大三和弦 Major', '小三和弦 Minor', '屬七和弦 Dom7', '大七和弦 Maj7', '純五度 P5', '純四度 P4', '掛留和弦'] },
     { level: 'advanced', ans: '屬七和弦 Dom7', pool: ['屬七和弦 Dom7', '大三和弦 Major', '小三和弦 Minor', '減三和弦 Dim', '增三和弦 Aug', '純八度 P8', '純五度 P5', '小二度 m2', '空五度和弦'] },
@@ -2979,7 +2984,7 @@ function resolveWorldStages(modeState) {
     if (clean.length) return clean;
   }
   const m = (modeState && WORLD_SCORED_MODES.has(modeState.mode)) ? modeState.mode : 'tiles';
-  return [{ mode: m, questionIds: [], questionCount: 5 }];
+  return [{ mode: m, questionIds: [], questionCount: WORLD_DEFAULT_STAGE_QUESTIONS }];
 }
 
 function getWorldStageQuestionOrder(modeState, stageIndex) {
@@ -3006,7 +3011,7 @@ function getWorldStageQuestionCount(modeState, stageIndex) {
   if (order) return order.length;
   const stages = resolveWorldStages(modeState);
   const stage = stages[stageIndex] || stages[0];
-  return stage.questionCount > 0 ? stage.questionCount : 5;
+  return stage.questionCount > 0 ? stage.questionCount : WORLD_DEFAULT_STAGE_QUESTIONS;
 }
 
 export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSeed, opts = {}) {
@@ -3042,19 +3047,19 @@ export function resolveWorldChallenge(effectiveMode, topic, levelOrTier, roundSe
     return { mode: 'crown', orbs: orbs };
   }
 
+  const mixedOrder = ['notes', 'rhythm', 'ear', 'terms'];
+  const qIndex = Math.max(0, Math.floor(Number(opts.questionIndex) || 0));
   let bank = [];
   if (normTopic === 'mixed') {
-    bank = bank.concat(
-      filterWorldDiff(WORLD_QUESTION_BANK.notes, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.rhythm, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.ear, diffArg),
-      filterWorldDiff(WORLD_QUESTION_BANK.terms, diffArg)
-    );
+    const sourceTopic = mixedOrder[qIndex % mixedOrder.length];
+    bank = filterWorldDiff(WORLD_QUESTION_BANK[sourceTopic], diffArg);
   } else {
     bank = filterWorldDiff(WORLD_QUESTION_BANK[normTopic] || WORLD_QUESTION_BANK.notes, diffArg);
   }
 
-  const q = bank[Math.floor(rng() * bank.length)];
+  const q = normTopic === 'mixed'
+    ? bank[Math.floor(qIndex / mixedOrder.length) % bank.length]
+    : bank[Math.floor(rng() * bank.length)];
   const distractors = shuffleWorldRng(q.pool.filter((opt) => opt !== q.ans), rng);
   const optionCount = (effectiveMode === 'gates' || effectiveMode === 'freeze' || effectiveMode === 'turntable') ? 4 : 9;
   const chosen = [q.ans].concat(distractors.slice(0, optionCount - 1));
@@ -3140,7 +3145,8 @@ export function resolveWorldChallengeForRoom(modeState, roundInfo) {
     ? ((roundInfo.escalation && roundInfo.escalation.tier) || 1)
     : (ms.level === 'basic' || ms.level === 'advanced' ? ms.level : 'advanced');
   return resolveWorldChallenge(roundInfo.effectiveMode, ms.topic || 'mixed', diffArg, roundInfo.roundSeed, {
-    shuffleOptions: settings.shuffleOptions
+    shuffleOptions: settings.shuffleOptions,
+    questionIndex: roundInfo.questionIndex
   });
 }
 
@@ -3783,7 +3789,7 @@ function normalizeIncomingStages(rawStages, fallbackMode, quizItems) {
       let qIds = Array.isArray(st.questionIds)
         ? st.questionIds.map((q) => String(q || '').trim()).filter((q) => (!itemSet || itemSet.has(q)))
         : [];
-      const qCount = Math.max(1, Math.min(40, Math.floor(Number(st.questionCount) || 5)));
+      const qCount = Math.max(1, Math.min(40, Math.floor(Number(st.questionCount) || WORLD_DEFAULT_STAGE_QUESTIONS)));
       if (itemSet && !qIds.length) continue;
       out.push({ mode: m, questionIds: qIds, questionCount: qIds.length || qCount });
     }
@@ -3794,7 +3800,7 @@ function normalizeIncomingStages(rawStages, fallbackMode, quizItems) {
   }
   const m = WORLD_SCORED_MODES.has(fallbackMode) ? fallbackMode : 'tiles';
   const ids = Array.isArray(quizItems) ? quizItems.map((it) => it.id) : [];
-  return [{ mode: m, questionIds: ids, questionCount: ids.length || 5 }];
+  return [{ mode: m, questionIds: ids, questionCount: ids.length || WORLD_DEFAULT_STAGE_QUESTIONS }];
 }
 
 function createFreshRoomState(storageCode, displayCode, actor, initMs, nowMs) {
@@ -3964,6 +3970,7 @@ function publicWorldPlayersList(playerRows, roomState, currentRoundKey, nowMs) {
       hat: p.hat,
       pattern: p.pattern || 'solid',
       face: p.face || 'happy',
+      species: VALID_WORLD_SPECIES.has(p.species) ? p.species : 'shiba',
       x: p.x,
       y: p.y,
       z: p.z,
@@ -4590,6 +4597,7 @@ async function handleWorld3D(request, env, path, cors) {
     const rawHat = text(safeBody.hat).toLowerCase();
     const rawPattern = text(safeBody.pattern).toLowerCase();
     const rawFace = text(safeBody.face).toLowerCase();
+    const rawSpecies = text(safeBody.species).toLowerCase();
     const playerOutcome = await mutateWorldPlayerCas(env.DB, storageCode, actor.id, nowIso, (rec) => {
       const existing = rec ? rec.player : null;
       const withinGrace = existing && (nowMs - num(existing.ts) <= WORLD_ACTIVE_TTL_MS + WORLD_RECONNECT_GRACE_MS);
@@ -4606,6 +4614,7 @@ async function handleWorld3D(request, env, path, cors) {
       const hat = VALID_WORLD_HATS.has(rawHat) ? rawHat : (existing && withinGrace ? existing.hat : 'none');
       const pattern = VALID_WORLD_PATTERNS.has(rawPattern) ? rawPattern : (existing && withinGrace && existing.pattern ? existing.pattern : 'solid');
       const face = VALID_WORLD_FACES.has(rawFace) ? rawFace : (existing && withinGrace && existing.face ? existing.face : 'happy');
+      const species = VALID_WORLD_SPECIES.has(rawSpecies) ? rawSpecies : (existing && withinGrace && VALID_WORLD_SPECIES.has(existing.species) ? existing.species : 'shiba');
       const skin = Number(safeBody.skin) || (existing && withinGrace ? existing.skin : 0xf59e0b);
       let pRecord;
 
@@ -4631,6 +4640,7 @@ async function handleWorld3D(request, env, path, cors) {
           hat: hat,
           pattern: pattern,
           face: face,
+          species: species,
           score: 0,
           streak: 0,
           awardedRounds: {},
@@ -4649,6 +4659,7 @@ async function handleWorld3D(request, env, path, cors) {
       pRecord.hat = hat;
       pRecord.pattern = pattern;
       pRecord.face = face;
+      pRecord.species = species;
       if (safeBody.x !== undefined) pRecord.x = clampCoord(safeBody.x, -75, 75);
       else if (pRecord.x === undefined) pRecord.x = 0;
       if (safeBody.y !== undefined) pRecord.y = clampCoord(safeBody.y, -30, 50);
