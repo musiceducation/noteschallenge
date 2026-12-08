@@ -172,8 +172,11 @@
     .prompt-staff svg { display: block; width: 100%; height: 100%; }
 
     /* Stage lock & leaderboard visibility toggles */
-    body.stage-playing #quickLayoutDock { display: none !important; }
-    body.hide-leaderboard #boardMini { display: none !important; }
+    body.stage-playing #quickLayoutDock,
+    body.in-lobby #quickLayoutDock,
+    body.room-waiting #quickLayoutDock { display: none !important; }
+    body.hide-leaderboard #boardMini,
+    body.hide-leaderboard #btnHudBoard { display: none !important; }
 
     /* Classroom Lobby Wait Banner (inside 3D arena before host starts) */
     .classroom-phase-bar {
@@ -394,7 +397,11 @@
     .board-row.pinned-me { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #cbd5e1; color: var(--brand-pink-dark); font-weight: 900; }
     .full-board-btn { width: 100%; margin-top: 6px; padding: 5px 8px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.32); background: rgba(255, 255, 255, 0.85); color: var(--ink-700); font: inherit; font-size: 0.68rem; font-weight: 800; cursor: pointer; transition: background 0.12s ease; }
     .full-board-btn:hover { background: #ffffff; }
-    @media (max-width: 920px) { .board-mini { display: none; } }
+    .tablet-board-btn { display: none; }
+    @media (max-width: 920px) {
+      .board-mini { display: none; }
+      .tablet-board-btn { display: inline-flex; }
+    }
 
     .standings-grid {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 12px;
@@ -867,10 +874,13 @@
     .countdown-splash.go { color: #4ade80; }
 
     @media (max-width: 860px) {
-      .fg-middle { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; }
-      .fg-hero-col { flex: 0 0 auto; align-items: center; }
+      .fg-topbar { gap: 6px; }
+      .fg-tab { padding: 6px 12px; font-size: 0.8rem; }
+      .fg-middle { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 8px; padding: 6px 0 0; }
+      .fg-hero-col { flex: 0 0 auto; height: auto; align-items: center; justify-content: flex-end; }
       .fg-brand-tag { display: none; }
-      .fg-side-panel { width: 100%; max-height: 44vh; padding: 13px 14px; }
+      .fg-spin-hint { font-size: 0.7rem; padding: 5px 12px; }
+      .fg-side-panel { width: 100%; max-height: 48vh; padding: 13px 14px; }
       .fg-bottom-bar { justify-content: center; }
       .fg-play-btn { width: 100%; padding: 13px 20px; }
       .fg-swatch-grid { grid-template-columns: repeat(4, 1fr); }
@@ -920,6 +930,7 @@
       </div>
       <div class="hud-actions">
         <button type="button" class="icon-btn btn-host-panel" id="btnOpenModeSwitcher">🎮 關卡設定</button>
+        <button type="button" class="icon-btn tablet-board-btn" id="btnHudBoard" title="查看全場 50 人排名">🏆 排行</button>
         <button type="button" class="icon-btn" id="btnOpenLobby" title="返回 3D 試身台換裝或切換房間">👕 換裝／大廳</button>
         <button type="button" class="icon-btn bgm-on" id="btnBgm" title="派對木琴律動開關">🎵 節拍</button>
         <button type="button" class="icon-btn" id="btnNameMode" title="切換 50 人名牌顯示範圍">🏷️ 附近</button>
@@ -2482,94 +2493,277 @@
     const playRoot = new THREE.Group();
     scene.add(waitRoot);
 
-    function addSurvivalIsland(parent, colors, withTrees) {
+    let campfireLight = null;
+    let campfireFlame = null;
+
+    function addWaitIsland(parent) {
       const sea = new THREE.Mesh(
         new THREE.CircleGeometry(168, 40),
-        new THREE.MeshStandardMaterial({ color: colors.sea, roughness: 0.42, metalness: 0.04 })
+        new THREE.MeshStandardMaterial({ color: 0x3fb5d6, roughness: 0.42, metalness: 0.04 })
       );
       sea.rotation.x = -Math.PI / 2;
       sea.position.y = -0.55;
       const sand = new THREE.Mesh(
         new THREE.RingGeometry(METRICS.islandRadius - 3.1, METRICS.islandRadius + 4.4, 64),
-        new THREE.MeshStandardMaterial({ color: colors.sand, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
+        new THREE.MeshStandardMaterial({ color: 0xf1d99a, roughness: 0.96, metalness: 0, side: THREE.DoubleSide })
       );
       sand.rotation.x = -Math.PI / 2;
       sand.position.y = -0.06;
       sand.receiveShadow = true;
       const grass = new THREE.Mesh(
         new THREE.CylinderGeometry(METRICS.islandRadius - 1.15, METRICS.islandRadius - 2.4, 1.2, 64),
-        new THREE.MeshStandardMaterial({ color: colors.grass, roughness: 0.9, metalness: 0 })
+        new THREE.MeshStandardMaterial({ color: 0x56b83e, roughness: 0.9, metalness: 0 })
       );
       grass.position.y = -0.62;
       grass.receiveShadow = true;
       grass.castShadow = false;
       parent.add(sea, sand, grass);
-      if (!withTrees) return;
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.86 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.78 });
-      for (let i = 0; i < 7; i++) {
-        const ang = (i / 7) * Math.PI * 2 + 0.4;
-        const dist = METRICS.islandRadius - 6.5;
+
+      // Outer-rim props ONLY (center stays completely open for 50 students; zero portals/obstacles)
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.88 });
+      const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2f9a34, roughness: 0.8 });
+      const pineMat = new THREE.MeshStandardMaterial({ color: 0x227a3a, roughness: 0.82 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 });
+      const tuftMat = new THREE.MeshStandardMaterial({ color: 0x4ca936, roughness: 0.88 });
+
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + 0.35;
+        const dist = METRICS.islandRadius - 5.4;
         const g = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.35, 8), trunkMat);
-        trunk.position.y = 0.68;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.4, 8), trunkMat);
+        trunk.position.y = 0.7;
         trunk.castShadow = true;
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), leafMat);
-        crown.position.y = 1.95;
-        crown.castShadow = true;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), leafMat);
-        puff.position.set(0.72, 1.55, 0.15);
-        puff.castShadow = true;
-        g.add(trunk, crown, puff);
+        g.add(trunk);
+        if (i % 2 === 0) {
+          // Round-canopy tree
+          const crown = new THREE.Mesh(new THREE.SphereGeometry(1.18, 12, 10), canopyMat);
+          crown.position.y = 2.0;
+          crown.castShadow = true;
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), canopyMat);
+          puff.position.set(0.72, 1.58, 0.15);
+          puff.castShadow = true;
+          g.add(crown, puff);
+        } else {
+          // Low-poly rounded pine tree
+          const tier1 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.75, 10), pineMat);
+          tier1.position.y = 1.75;
+          tier1.castShadow = true;
+          const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.88, 1.45, 10), pineMat);
+          tier2.position.y = 2.75;
+          tier2.castShadow = true;
+          g.add(tier1, tier2);
+        }
         g.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
-        g.scale.setScalar(1.15 + (i % 3) * 0.18);
+        g.scale.setScalar(1.1 + (i % 3) * 0.16);
         parent.add(g);
+
+        // Smooth grey boulder + grass tuft beside outer rim
+        if (i % 2 === 0) {
+          const rockAng = ang + 0.24;
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75 + (i % 3) * 0.14, 0), rockMat);
+          rock.position.set(Math.cos(rockAng) * (dist + 0.5), 0.34, Math.sin(rockAng) * (dist + 0.5));
+          rock.scale.set(1.25, 0.72, 1.05);
+          rock.rotation.set(0.2, i * 0.8, 0.1);
+          rock.castShadow = true;
+          rock.receiveShadow = true;
+          parent.add(rock);
+        }
+        const tuftAng = ang - 0.18;
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.52, 6), tuftMat);
+        tuft.position.set(Math.cos(tuftAng) * (dist - 0.8), 0.24, Math.sin(tuftAng) * (dist - 0.8));
+        parent.add(tuft);
       }
+
+      // Cozy outer-rim campfire (stone ring + crossed logs + warm glow)
+      const fireAng = 2.35;
+      const fireDist = METRICS.islandRadius - 6.2;
+      const camp = new THREE.Group();
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.94 });
+      for (let s = 0; s < 8; s++) {
+        const sa = (s / 8) * Math.PI * 2;
+        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), stoneMat);
+        st.position.set(Math.cos(sa) * 0.95, 0.16, Math.sin(sa) * 0.95);
+        st.scale.set(1.1, 0.75, 1.0);
+        camp.add(st);
+      }
+      const logMat = new THREE.MeshStandardMaterial({ color: 0x6b3f1d, roughness: 0.9 });
+      for (let l = 0; l < 2; l++) {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.35, 7), logMat);
+        log.position.y = 0.22;
+        log.rotation.z = Math.PI / 2;
+        log.rotation.y = l * (Math.PI / 2) + 0.3;
+        camp.add(log);
+      }
+      const flameOuter = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.98, 7),
+        new THREE.MeshBasicMaterial({ color: 0xff8c24 })
+      );
+      flameOuter.position.y = 0.65;
+      const flameInner = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 0.62, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      flameInner.position.y = 0.56;
+      campfireFlame = new THREE.Group();
+      campfireFlame.add(flameOuter, flameInner);
+      camp.add(campfireFlame);
+      campfireLight = new THREE.PointLight(0xffa040, 1.35, 16, 1.8);
+      campfireLight.position.set(0, 1.35, 0);
+      camp.add(campfireLight);
+      camp.position.set(Math.cos(fireAng) * fireDist, 0, Math.sin(fireAng) * fireDist);
+      parent.add(camp);
     }
-    addSurvivalIsland(waitRoot, { grass: 0x3eae32, sand: 0xf0d078, sea: 0x1aa4c9 }, true);
-    addSurvivalIsland(playRoot, { grass: 0x2f8a3a, sand: 0xe2b15a, sea: 0x147896 }, false);
+
+    const playDeckMat = new THREE.MeshStandardMaterial({ color: 0x6f55c9, roughness: 0.84, metalness: 0.04 });
+    const playRimMat = new THREE.MeshStandardMaterial({
+      color: 0xff7a2f, emissive: 0xff6a1a, emissiveIntensity: 0.34, roughness: 0.58, metalness: 0.06
+    });
+    const playSeaMat = new THREE.MeshStandardMaterial({ color: 0x2c1e5c, roughness: 0.65, metalness: 0.05 });
+
+    function addPlayStage(parent) {
+      // Lower sunset cloud sea / stylized void far below so falling feels gentle & cartoon-like
+      const lowerSea = new THREE.Mesh(new THREE.CircleGeometry(180, 40), playSeaMat);
+      lowerSea.rotation.x = -Math.PI / 2;
+      lowerSea.position.y = -8.5;
+      parent.add(lowerSea);
+
+      // Soft pastel clouds ringing below the stage
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffede4, emissive: 0xffb38a, emissiveIntensity: 0.14, roughness: 0.92
+      });
+      for (let c = 0; c < 18; c++) {
+        const ca = (c / 18) * Math.PI * 2;
+        const cr = METRICS.islandRadius + 10 + (c % 3) * 11;
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (c % 4) * 1.4, 10, 8), cloudMat);
+        puff.position.set(Math.cos(ca) * cr, -5.8 - (c % 2) * 1.6, Math.sin(ca) * cr);
+        puff.scale.set(1.65, 0.52, 1.25);
+        parent.add(puff);
+      }
+
+      // Main rich-colored stage platform + glowing warm lava-orange rim
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(METRICS.islandRadius - 0.8, METRICS.islandRadius - 2.6, 1.6, 64),
+        playDeckMat
+      );
+      deck.position.y = -0.82;
+      deck.receiveShadow = true;
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(METRICS.islandRadius - 0.7, 0.62, 10, 72),
+        playRimMat
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -0.05;
+      parent.add(deck, rim);
+
+      // Warm glowing sun near horizon for sunset chase energy
+      const sunsetSun = new THREE.Mesh(
+        new THREE.CircleGeometry(18, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffd28a, fog: false })
+      );
+      sunsetSun.position.set(0, 16, -152);
+      parent.add(sunsetSun);
+    }
+
+    addWaitIsland(waitRoot);
+    addPlayStage(playRoot);
+
+    const PLAY_BIOMES = {
+      tiles: {
+        floor: 0x6f55c9, rim: 0xff7a2f, rimEmissive: 0xff6a1a, sea: 0x2c1e5c,
+        fog: 0xc98a86, fogDensity: 0.0085, bg: 0x3b2f9e,
+        skyTop: '#3b2f9e', skyBot: '#ff9a5a',
+        hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.72, sun: 0xffc48a, sunI: 1.12
+      },
+      piano: {
+        floor: 0x2b7da8, rim: 0x38bdf8, rimEmissive: 0x0284c7, sea: 0x164e63,
+        fog: 0x93c5fd, fogDensity: 0.0075, bg: 0x1d4ed8,
+        skyTop: '#1e3a8a', skyBot: '#67e8f9',
+        hemiSky: 0xbae6fd, hemiGround: 0xe0f2fe, hemi: 0.78, sun: 0xffe8c2, sunI: 1.06
+      },
+      gates: {
+        floor: 0x2c7a5b, rim: 0x4ade80, rimEmissive: 0x16a34a, sea: 0x134e4a,
+        fog: 0x86c9a8, fogDensity: 0.008, bg: 0x14532d,
+        skyTop: '#14532d', skyBot: '#86efac',
+        hemiSky: 0xbbf7d0, hemiGround: 0xfef08a, hemi: 0.76, sun: 0xffe4b5, sunI: 1.08
+      },
+      turntable: {
+        floor: 0x8b4f8c, rim: 0xf472b6, rimEmissive: 0xdb2777, sea: 0x3b0764,
+        fog: 0xd6a4c4, fogDensity: 0.0082, bg: 0x581c87,
+        skyTop: '#581c87', skyBot: '#f9a8d4',
+        hemiSky: 0xf5d0fe, hemiGround: 0xfde68a, hemi: 0.74, sun: 0xffd1a9, sunI: 1.1
+      },
+      freeze: {
+        floor: 0x4b5fc2, rim: 0xfacc15, rimEmissive: 0xca8a04, sea: 0x1e1b4b,
+        fog: 0xb8a8dc, fogDensity: 0.0082, bg: 0x312e81,
+        skyTop: '#312e81', skyBot: '#fda4af',
+        hemiSky: 0xd8b4fe, hemiGround: 0xfef08a, hemi: 0.74, sun: 0xffd5a5, sunI: 1.08
+      },
+      crown: {
+        floor: 0x5b3a6e, rim: 0xff6b2b, rimEmissive: 0xea580c, sea: 0x27143b,
+        fog: 0xc97b63, fogDensity: 0.009, bg: 0x311b52,
+        skyTop: '#311b52', skyBot: '#fb923c',
+        hemiSky: 0xd8b4fe, hemiGround: 0xfdba74, hemi: 0.7, sun: 0xffb870, sunI: 1.15
+      }
+    };
 
     const SCENE_LOOK = {
       wait: {
-        fog: 0x8ec8ea, fogDensity: 0.0048, bg: 0x1f7fe0,
-        skyTop: '#1f7fe0', skyBot: '#d7f4ff',
-        hemiSky: 0xbfe6ff, hemiGround: 0xf2d7a8, hemi: 0.82,
-        sun: 0xffe2b8, sunI: 1.05, pitch: 0.56, dist: 21.5
+        fog: 0xbfe9f7, fogDensity: 0.005, bg: 0x3aa6ee,
+        skyTop: '#3aa6ee', skyBot: '#c9f0ff',
+        hemiSky: 0xbfe6ff, hemiGround: 0xf2d7a8, hemi: 0.85,
+        sun: 0xffe2b8, sunI: 0.98, pitch: 0.54, dist: 21.0
       },
       play: {
-        fog: 0xc48472, fogDensity: 0.011, bg: 0x3a2d86,
-        skyTop: '#3a2d86', skyBot: '#ff8d4a',
-        hemiSky: 0xc9b6ff, hemiGround: 0xf0c48a, hemi: 0.7,
-        sun: 0xffc48a, sunI: 1.12, pitch: 0.3, dist: 13.2
+        ...PLAY_BIOMES.tiles,
+        pitch: 0.3, dist: 13.2
       }
     };
-    function applySceneLook(kind) {
-      const look = SCENE_LOOK[kind] || SCENE_LOOK.wait;
+    const SKY_TEX_CACHE = {};
+    function getSkyGradientTexture(topCss, bottomCss) {
+      const key = `${topCss}|${bottomCss}`;
+      if (!SKY_TEX_CACHE[key]) {
+        SKY_TEX_CACHE[key] = makeSkyGradientTexture(topCss, bottomCss);
+      }
+      return SKY_TEX_CACHE[key];
+    }
+    function applySceneLook(kind, modeKey) {
+      const look = kind === 'play'
+        ? { ...(PLAY_BIOMES[modeKey] || PLAY_BIOMES.tiles), pitch: SCENE_LOOK.play.pitch, dist: SCENE_LOOK.play.dist }
+        : SCENE_LOOK.wait;
       scene.fog.color.setHex(look.fog);
       scene.fog.density = look.fogDensity;
       scene.background.setHex(look.bg);
-      skyMat.map = makeSkyGradientTexture(look.skyTop, look.skyBot);
-      skyMat.map.needsUpdate = true;
+      skyMat.map = getSkyGradientTexture(look.skyTop, look.skyBot);
       skyMat.needsUpdate = true;
       hemiLight.color.setHex(look.hemiSky);
       hemiLight.groundColor.setHex(look.hemiGround);
       hemiLight.intensity = look.hemi;
       sunLight.color.setHex(look.sun);
       sunLight.intensity = look.sunI;
+      if (kind === 'play') {
+        playDeckMat.color.setHex(look.floor);
+        playRimMat.color.setHex(look.rim);
+        playRimMat.emissive.setHex(look.rimEmissive);
+        playSeaMat.color.setHex(look.sea);
+      }
     }
-    function setWorldScene(kind) {
+    function setWorldScene(kind, modeKey) {
       const next = kind === 'play' ? 'play' : 'wait';
-      if (state.visualScene === next) return;
+      const biome = modeKey || state.effectiveMode || 'tiles';
+      const changedScene = state.visualScene !== next;
+      const changedBiome = next === 'play' && state.visualBiome !== biome;
+      if (!changedScene && !changedBiome) return;
       state.visualScene = next;
       if (next === 'play') {
+        state.visualBiome = biome;
         if (waitRoot.parent) scene.remove(waitRoot);
         if (!playRoot.parent) scene.add(playRoot);
       } else {
         if (playRoot.parent) scene.remove(playRoot);
         if (!waitRoot.parent) scene.add(waitRoot);
       }
-      applySceneLook(next);
-      if (state.started) {
+      applySceneLook(next, biome);
+      if (changedScene && state.started) {
         state.camPitch = SCENE_LOOK[next].pitch;
         state.camDist = SCENE_LOOK[next].dist;
       }
@@ -3267,6 +3461,7 @@
       activePortal: null,
       camYaw: 0, targetCamYaw: 0, camPitch: 0.56, camDist: 21.5,
       visualScene: 'wait',
+      visualBiome: 'tiles',
       camDragging: false, lastDragX: 0, lastDragY: 0
     };
 
@@ -3497,6 +3692,7 @@
       const betweenBar = document.getElementById('stageBetweenBanner');
       const hostLobbyActs = document.getElementById('lobbyWaitHostActions');
       const stuLobbyActs = document.getElementById('lobbyWaitStudentActions');
+      document.body.classList.toggle('room-waiting', Boolean(state.started && rPhase === 'lobby'));
 
       if (!state.started) {
         if (lobbyBar) lobbyBar.classList.remove('show');
@@ -3757,7 +3953,7 @@
           const doneModal = document.getElementById('showDoneModal');
           if (doneModal) doneModal.classList.add('hidden');
         } else {
-          setWorldScene('play');
+          setWorldScene('play', roundInfo.effectiveMode);
         }
         if (roundInfo.roomPhase === 'done' && state.doneModalShownSeq !== ms.seq) {
           state.doneModalShownSeq = ms.seq;
@@ -3824,7 +4020,7 @@
       } else if (state.effectiveMode === 'crown') {
         buildCrownArena(ch.orbs);
       }
-      setWorldScene('play');
+      setWorldScene('play', roundInfo.effectiveMode);
       if (layoutChanged && roundInfo.questionIndex !== 0) {
         triggerStageFlyover(roundInfo, false);
       }
@@ -5387,10 +5583,12 @@
     document.getElementById('btnSaveQuizReady').addEventListener('click', () => saveEditingQuiz('ready'));
 
     const fullBoardModal = document.getElementById('fullBoardModal');
-    document.getElementById('btnOpenFullBoard').addEventListener('click', () => {
+    function openFullBoardModal() {
       renderLeaderboards();
       fullBoardModal.classList.remove('hidden');
-    });
+    }
+    document.getElementById('btnOpenFullBoard').addEventListener('click', openFullBoardModal);
+    document.getElementById('btnHudBoard').addEventListener('click', openFullBoardModal);
     document.getElementById('btnCloseFullBoard').addEventListener('click', () => fullBoardModal.classList.add('hidden'));
 
     window.addEventListener('resize', () => {
@@ -6104,7 +6302,13 @@
         } else {
           hideStageLoadCard();
           if (rInfo.roomPhase === 'lobby') setWorldScene('wait');
-          else setWorldScene('play');
+          else setWorldScene('play', rInfo.effectiveMode);
+        }
+        if (state.visualScene === 'wait' && campfireLight && campfireFlame) {
+          const ft = now * 0.001;
+          const fl = 0.88 + Math.sin(ft * 9.5) * 0.14 + Math.cos(ft * 15.3) * 0.08;
+          campfireLight.intensity = 1.3 * fl;
+          campfireFlame.scale.set(1, fl, 1);
         }
         syncPortalVisibility();
 

@@ -1067,6 +1067,13 @@ test('world-3d.html and shiba-slide-3d.html inline scripts parse cleanly, Sprite
     assert.match(html, /\bid="stageIntroBanner"/);
     assert.match(html, /\bid="countdownSplash"/);
     assert.match(html, /\bid="bootSplash"/);
+    assert.match(html, /\bid="btnHudBoard"/, `${file} must expose tablet leaderboard button when <= 920px`);
+    assert.match(html, /body\.room-waiting #quickLayoutDock/, `${file} must hide quick layout dock while waiting in lobby`);
+    assert.match(html, /const PLAY_BIOMES\s*=/, `${file} must define Sunset / Lava-Surf & per-stage biome palettes`);
+    assert.match(html, /0x6f55c9/, `${file} must use rich purple play floor color`);
+    assert.match(html, /0xff7a2f/, `${file} must use glowing lava-orange play rim color`);
+    assert.match(html, /SKY_TEX_CACHE/, `${file} must cache sky gradient CanvasTextures to avoid leaks`);
+    assert.match(html, /campfireLight/, `${file} must include outer-rim campfire glow on wait island`);
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
     assert.ok(inline.length > 1000, `${file} inline script present`);
     assert.doesNotThrow(() => new Function(inline), `${file} inline script syntax`);
