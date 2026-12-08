@@ -1278,6 +1278,20 @@
     return { hit: true, pushX: pushX, pushZ: pushZ };
   }
 
+  /**
+   * Tiles-mode center square is a pit only during a live round that still has
+   * answer tiles. Lobby / between / done clear those tiles but keep
+   * effectiveMode === 'tiles', so the island deck must stay solid there.
+   */
+  function tilesPitIsOpen(ctx) {
+    var c = ctx || {};
+    if (c.effectiveMode !== 'tiles') return false;
+    if (c.mode === 'free') return false;
+    var phase = c.roomPhase || 'playing';
+    if (phase === 'lobby' || phase === 'between' || phase === 'done' || phase === 'free') return false;
+    return (Number(c.tileCount) || 0) > 0;
+  }
+
   return {
     ARENA_METRICS: ARENA_METRICS,
     SCORED_MODES: SCORED_MODES,
@@ -1313,6 +1327,7 @@
     generateRoundChallenge: generateRoundChallenge,
     resolveSnapshotChallenge: resolveSnapshotChallenge,
     resolveSyncedChallenge: resolveSyncedChallenge,
-    checkSweeperCollision: checkSweeperCollision
+    checkSweeperCollision: checkSweeperCollision,
+    tilesPitIsOpen: tilesPitIsOpen
   };
 });

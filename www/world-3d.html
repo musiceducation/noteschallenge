@@ -5278,7 +5278,14 @@
           const t = arenaTiles[i];
           if (!t.dropped && Math.abs(x - t.x) <= halfTile && Math.abs(z - t.z) <= halfTile) return 0.62;
         }
-        if (Math.abs(x) <= METRICS.tilePitHalf && Math.abs(z) <= METRICS.tilePitHalf) return null;
+        // Pit only while answer tiles exist. Waiting phases clear the arena
+        // but leave effectiveMode on 'tiles', which used to open a void.
+        if (Logic.tilesPitIsOpen({
+          effectiveMode: eff,
+          mode: state.modeState.mode,
+          roomPhase: state.roomPhase,
+          tileCount: arenaTiles.length
+        }) && Math.abs(x) <= METRICS.tilePitHalf && Math.abs(z) <= METRICS.tilePitHalf) return null;
         return 0;
       }
 

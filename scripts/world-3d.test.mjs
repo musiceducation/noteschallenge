@@ -451,6 +451,76 @@ test('Party Mix (mix) mode rotates across 5 layouts with escalating speed & diff
   }
 });
 
+test('tiles center pit stays closed in lobby and open only while answer tiles exist', () => {
+  const pit = Logic.ARENA_METRICS.tilePitHalf;
+  const waiting = ['lobby', 'between', 'done', 'free'];
+  for (const phase of waiting) {
+    assert.equal(Logic.tilesPitIsOpen({
+      effectiveMode: 'tiles', mode: 'tiles', roomPhase: phase, tileCount: 0
+    }), false, phase);
+    assert.equal(Logic.tilesPitIsOpen({
+      effectiveMode: 'tiles', mode: 'tiles', roomPhase: phase, tileCount: 9
+    }), false, `${phase} stays solid even if tiles were not cleared yet`);
+  }
+
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: 'tiles', mode: 'tiles', roomPhase: 'playing', tileCount: 9
+  }), true, 'live tiles round keeps the designed center pit');
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: 'tiles', mode: 'mix', roomPhase: 'playing', tileCount: 9
+  }), true);
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: 'tiles', mode: 'tiles', roomPhase: 'playing', tileCount: 0
+  }), false, 'cleared arena is a solid deck');
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: 'tiles', mode: 'free', roomPhase: 'playing', tileCount: 9
+  }), false);
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: 'piano', mode: 'piano', roomPhase: 'playing', tileCount: 0
+  }), false);
+
+  const lobbyRound = Logic.computeSyncedRound({
+    phase: 'lobby',
+    mode: 'tiles',
+    stages: [{ mode: 'tiles', questionIds: [], questionCount: 5 }],
+    stageIndex: 0,
+    seed: 12345,
+    seq: 1
+  }, 1_700_000_000_000);
+  assert.equal(lobbyRound.roomPhase, 'lobby');
+  assert.equal(lobbyRound.effectiveMode, 'tiles');
+  assert.equal(Logic.tilesPitIsOpen({
+    effectiveMode: lobbyRound.effectiveMode,
+    mode: 'tiles',
+    roomPhase: lobbyRound.roomPhase,
+    tileCount: 0
+  }), false);
+
+  let innerWanderInsideSquare = 0;
+  for (let i = 0; i < 50; i++) {
+    const sp = Logic.computeSpawnSlot(i, 'tiles');
+    const tx = sp.x * 0.6;
+    const tz = sp.z * 0.6;
+    const spawnInPit = Math.abs(sp.x) <= pit && Math.abs(sp.z) <= pit;
+    const wanderInPit = Math.abs(tx) <= pit && Math.abs(tz) <= pit;
+    assert.equal(spawnInPit, false, `slot ${i} spawns on the deck`);
+    if (i < 25) {
+      assert.equal(wanderInPit, true, `inner slot ${i} walks into the tile square`);
+      innerWanderInsideSquare += 1;
+    }
+  }
+  assert.equal(innerWanderInsideSquare, 25);
+
+  for (const file of ['world-3d.html', 'www/world-3d.html']) {
+    const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    assert.match(
+      html,
+      /Logic\.tilesPitIsOpen\(\{[\s\S]*?tileCount: arenaTiles\.length[\s\S]*?\}\) && Math\.abs\(x\) <= METRICS\.tilePitHalf/,
+      `${file} must gate the tile pit on live answer tiles`
+    );
+  }
+});
+
 test('computeTurntableState and computeSpawnSlot work accurately for 50 players', () => {
   const s0 = Logic.computeTurntableState(8, 8, 0);
   assert.equal(s0.onTurntable, true);
