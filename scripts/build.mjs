@@ -6,6 +6,7 @@ import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { syncWww } from "./sync-www.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -38,6 +39,8 @@ function checkJson(file) {
 }
 
 console.log("build: validate (root =", root + ")");
+syncWww();
+console.log("ok", "www synced from root");
 
 for (const f of [
   "script.js",
