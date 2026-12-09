@@ -1450,6 +1450,23 @@
     return { vx: (dx / d) * speed, vz: (dz / d) * speed, vy: 11.4 };
   }
 
+  function desiredBotCount(targetCrowd, remoteCount) {
+    var target = Math.floor(Number(targetCrowd) || 0);
+    if (target <= 0) return 0;
+    var remote = Math.max(0, Math.floor(Number(remoteCount) || 0));
+    return Math.max(0, Math.min(49, target - 1 - remote));
+  }
+
+  // Server score replaces the local total only when no claim is still queued,
+  // or when the server says this client reconnected and must restore.
+  function applySyncedSelfScore(localScore, serverScore, pendingClaimCount, reconnected) {
+    if (reconnected) return Number(serverScore) || 0;
+    if ((Number(pendingClaimCount) || 0) === 0 && typeof serverScore === 'number') {
+      return Number(serverScore) || 0;
+    }
+    return Number(localScore) || 0;
+  }
+
   /**
    * Lift someone who is already below the deck or off the island back onto
    * solid ground. Used when a waiting phase closes the tiles pit.
@@ -1510,6 +1527,8 @@
     computeTurntableState: computeTurntableState,
     computeEscalation: computeEscalation,
     generateBotRoster: generateBotRoster,
+    desiredBotCount: desiredBotCount,
+    applySyncedSelfScore: applySyncedSelfScore,
     computeSyncedRound: computeSyncedRound,
     generateRoundChallenge: generateRoundChallenge,
     resolveSnapshotChallenge: resolveSnapshotChallenge,

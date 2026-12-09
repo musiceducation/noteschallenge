@@ -3533,9 +3533,7 @@
 
     function reconcileBotPool() {
       if (!state.started) return;
-      const desiredBots = state.targetCrowd <= 0
-        ? 0
-        : Math.max(0, Math.min(49, state.targetCrowd - 1 - remotePlayers.size));
+      const desiredBots = Logic.desiredBotCount(state.targetCrowd, remotePlayers.size);
 
       while (bots.length > desiredBots) {
         const removed = bots.pop();
@@ -5811,11 +5809,11 @@
           state.spectating = !!data.self.spectating;
           if (data.self.id) state.serverPlayerId = data.self.id;
           if (data.self.reconnected) {
-            state.score = Number(data.self.score) || 0;
+            state.score = Logic.applySyncedSelfScore(state.score, data.self.score, state.pendingRoundClaims.length, true);
             state.streak = Number(data.self.streak) || 0;
             showBanner('🔄 已重新連線並還原身分與分數！', 'ok');
           } else if (state.pendingRoundClaims.length === 0 && typeof data.self.score === 'number') {
-            state.score = Number(data.self.score) || 0;
+            state.score = Logic.applySyncedSelfScore(state.score, data.self.score, 0, false);
             if (typeof data.self.streak === 'number') state.streak = Number(data.self.streak) || 0;
           }
           if (data.self.bonk && data.self.bonk.id && !state.seenBonkIds.has(data.self.bonk.id)) {
