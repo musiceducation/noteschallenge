@@ -3462,7 +3462,6 @@
       score: 0,
       streak: 0,
       leaderName: '',
-      crownTick: 0,
       keys: { w: false, a: false, s: false, d: false },
       joyX: 0, joyY: 0,
       activePortal: null,
@@ -5811,10 +5810,24 @@
           if (data.self.reconnected) {
             state.score = Logic.applySyncedSelfScore(state.score, data.self.score, state.pendingRoundClaims.length, true);
             state.streak = Number(data.self.streak) || 0;
+            saveBestScore(state.score);
+            const bestBadge = document.getElementById('bestScoreBadge');
+            if (bestBadge) bestBadge.textContent = `🏆 最高紀錄：${readBestScore()} 分`;
+            updateHudBadges();
             showBanner('🔄 已重新連線並還原身分與分數！', 'ok');
           } else if (state.pendingRoundClaims.length === 0 && typeof data.self.score === 'number') {
-            state.score = Logic.applySyncedSelfScore(state.score, data.self.score, 0, false);
             if (typeof data.self.streak === 'number') state.streak = Number(data.self.streak) || 0;
+            const nextScore = Logic.applySyncedSelfScore(state.score, data.self.score, 0, false);
+            if (nextScore !== state.score) {
+              state.score = nextScore;
+              saveBestScore(state.score);
+              const bestBadge = document.getElementById('bestScoreBadge');
+              if (bestBadge) bestBadge.textContent = `🏆 最高紀錄：${readBestScore()} 分`;
+              updateHudBadges();
+            }
+          }
+          if (data.self.crownDwell && data.self.crownDwell.points > 0) {
+            playTone(data.self.crownDwell.tier === 40 ? 1318.5 : 1046.5, 0.08, 'sine', 0.06, 0);
           }
           if (data.self.bonk && data.self.bonk.id && !state.seenBonkIds.has(data.self.bonk.id)) {
             const bk = data.self.bonk;
@@ -6590,16 +6603,6 @@
           if (crownStageObj && crDist <= 6.5 && player.y >= 1.2 && state.crownClaimedRound !== state.activeRoundKey) {
             state.crownClaimedRound = state.activeRoundKey;
             queueRoundClaim({ reachedCrown: true });
-          }
-          if (crownStageObj && crDist <= crownStageObj.radius && player.y <= 2.6) {
-            state.crownTick += dt;
-            if (state.crownTick >= 1.0) {
-              state.crownTick -= 1.0;
-              const tierPts = (crDist <= 2.7 && player.y >= 1.8) ? 40 : 20;
-              addScore(tierPts);
-              playTone(tierPts === 40 ? 1318.5 : 1046.5, 0.08, 'sine', 0.06, 0);
-              updateHudBadges();
-            }
           }
           arenaOrbs.forEach((orb, orbIdx) => {
             if (orb.active && Math.hypot(player.x - orb.x, player.z - orb.z) < 1.48 && player.y < 2.5) {
