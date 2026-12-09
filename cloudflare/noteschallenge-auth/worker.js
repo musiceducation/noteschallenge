@@ -2631,6 +2631,15 @@ const WORLD_MODE_BASE_POINTS = {
   freeze: 160,
   crown: 220
 };
+// Crown per-second points. Radii match world-3d-logic.js crownTiers and the
+// client pyramid tick (outer crownRadius, peak tier, y <= 2.6 / y >= 1.8).
+const CROWN_PYRAMID_OUTER_RADIUS = 7.6;
+const CROWN_PYRAMID_PEAK_RADIUS = 2.7;
+const CROWN_PYRAMID_MAX_Y = 2.6;
+const CROWN_PYRAMID_PEAK_MIN_Y = 1.8;
+const CROWN_DWELL_INTERVAL_MS = 1000;
+// A missed heartbeat must not mint a pile of seconds for time the server did not see.
+const CROWN_DWELL_MAX_GAP_MS = 2500;
 
 // Deterministic challenge mirror of world-3d-logic.js for server-authoritative scoring
 const WORLD_PIANO_KEYS = [
@@ -3482,7 +3491,8 @@ function buildRoundDescriptor(modeState, roundNum, stageIndexOverride) {
 
 /**
  * Server-authoritative round scoring.
- * Never trusts client-supplied `points` or `won`.
+ * Never trusts client-supplied `points`, `won`, or `answer`.
+ * Piano requires keyId, turntable requires sector, and tiles/gates/freeze require optionIndex.
  * `roundClaim.roundKey` is used ONLY for round identification & idempotent deduplication.
  * When bound to a quiz snapshot, scores strictly from the snapshot item + room seed!
  */
@@ -3535,8 +3545,7 @@ export function evaluateWorldRoundClaim(modeState, currentRound, pRecord, rawCla
 
   if (targetRound.effectiveMode === 'piano') {
     const keyId = normalizeWorldPianoKeyId(claim.keyId);
-    const ans = text(claim.answer);
-    won = Boolean((keyId && keyId === ch.targetKeyId) || (ans && (ans === ch.ans || normalizeWorldPianoKeyId(ans) === ch.targetKeyId)));
+    won = Boolean(keyId && keyId === ch.targetKeyId);
   } else if (targetRound.effectiveMode === 'crown') {
     if (claim.orbIndex != null) {
       const idx = Math.floor(Number(claim.orbIndex));
@@ -3551,13 +3560,11 @@ export function evaluateWorldRoundClaim(modeState, currentRound, pRecord, rawCla
     }
   } else if (targetRound.effectiveMode === 'turntable') {
     const sector = claim.sector != null ? Math.floor(Number(claim.sector)) : -1;
-    const ans = text(claim.answer);
-    won = Boolean((sector >= 0 && sector === ch.correctIndex) || (ans && ans === ch.ans));
+    won = Boolean(sector >= 0 && sector === ch.correctIndex);
   } else {
-    // tiles, gates, freeze
+    // tiles, gates, freeze — the option index is required. The answer string is not.
     const optIdx = claim.optionIndex != null ? Math.floor(Number(claim.optionIndex)) : -1;
-    const ans = text(claim.answer);
-    won = Boolean((optIdx >= 0 && optIdx === ch.correctIndex) || (ans && ans === ch.ans));
+    won = Boolean(optIdx >= 0 && optIdx === ch.correctIndex);
   }
 
   const nextStreak = won ? Math.min(9999, num(pRecord.streak) + 1) : 0;
@@ -3582,6 +3589,70 @@ function clampCoord(v, min, max) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
   return Math.max(min, Math.min(max, n));
+}
+
+function clearCrownDwell(pRecord) {
+  pRecord.crownDwellRound = '';
+  pRecord.crownDwellAt = 0;
+  pRecord.crownDwellCarryMs = 0;
+}
+
+/** 40 on the peak tier, 20 on the pyramid footprint, 0 everywhere else. */
+export function crownPyramidTierPoints(x, y, z) {
+  const dist = Math.hypot(clampCoord(x, -75, 75), clampCoord(z, -75, 75));
+  const cy = clampCoord(y, -30, 50);
+  if (dist > CROWN_PYRAMID_OUTER_RADIUS || cy > CROWN_PYRAMID_MAX_Y) return 0;
+  if (dist <= CROWN_PYRAMID_PEAK_RADIUS && cy >= CROWN_PYRAMID_PEAK_MIN_Y) return 40;
+  return 20;
+}
+
+function crownDwellWindowOpen(roundInfo) {
+  return !!(roundInfo
+    && roundInfo.roomPhase === 'playing'
+    && roundInfo.effectiveMode === 'crown'
+    && roundInfo.phase === 'countdown'
+    && Number(roundInfo.roundElapsedSec) > 0);
+}
+
+/**
+ * Award crown time-on-pyramid points from the position stored on the player
+ * record and the server clock. The client does not send these points.
+ * One point tick per full second of observed presence. A gap longer than
+ * CROWN_DWELL_MAX_GAP_MS is not counted. Leaving the pyramid pauses the
+ * partial second; it does not spend it.
+ */
+export function awardCrownDwellPoints(pRecord, roundInfo, nowMs) {
+  const now = num(nowMs);
+  const spectating = !!(pRecord && roundInfo && pRecord.spectateRoundKey && pRecord.spectateRoundKey === roundInfo.roundKey);
+  if (!pRecord || !crownDwellWindowOpen(roundInfo) || spectating) {
+    if (pRecord) clearCrownDwell(pRecord);
+    return { awarded: false, points: 0, seconds: 0, tier: 0 };
+  }
+  const tier = crownPyramidTierPoints(pRecord.x, pRecord.y, pRecord.z);
+  const roundKey = text(roundInfo.roundKey);
+  if (pRecord.crownDwellRound !== roundKey || !num(pRecord.crownDwellAt)) {
+    pRecord.crownDwellRound = roundKey;
+    pRecord.crownDwellAt = now;
+    pRecord.crownDwellCarryMs = 0;
+    return { awarded: false, points: 0, seconds: 0, tier: tier };
+  }
+  const gap = now - num(pRecord.crownDwellAt);
+  pRecord.crownDwellAt = now;
+  if (tier === 0 || gap <= 0) {
+    return { awarded: false, points: 0, seconds: 0, tier: tier };
+  }
+  let carry = num(pRecord.crownDwellCarryMs);
+  if (gap <= CROWN_DWELL_MAX_GAP_MS) carry += gap;
+  const seconds = Math.floor(carry / CROWN_DWELL_INTERVAL_MS);
+  pRecord.crownDwellCarryMs = carry - seconds * CROWN_DWELL_INTERVAL_MS;
+  if (seconds <= 0) return { awarded: false, points: 0, seconds: 0, tier: tier };
+  const streak = num(pRecord.streak);
+  const streakMult = streak >= 5 ? 3 : (streak >= 3 ? 2 : 1);
+  const finaleMult = roundInfo.isFinale ? 2 : 1;
+  const pointsEach = Math.min(600, tier * streakMult * finaleMult);
+  const points = pointsEach * seconds;
+  pRecord.score = Math.min(999999, num(pRecord.score) + points);
+  return { awarded: true, points: points, seconds: seconds, tier: tier };
 }
 
 function cleanWorldRoomCode(raw) {
@@ -4703,17 +4774,19 @@ async function handleWorld3D(request, env, path, cors) {
         }
       }
 
-      // Server-authoritative round scoring (never trusts client points/won!)
+      // Server-authoritative round scoring (never trusts client points/won/answer!)
       let claimResult = null;
       if (safeBody.roundClaim && typeof safeBody.roundClaim === 'object') {
         claimResult = evaluateWorldRoundClaim(roomState.modeState, roundInfo, pRecord, safeBody.roundClaim);
       }
+      const dwellResult = awardCrownDwellPoints(pRecord, roundInfo, nowMs);
 
       return {
         ok: true,
         throttled: false,
         reconnected: isReconnect,
         claimResult: claimResult,
+        dwellResult: dwellResult,
         deliveredBonk: deliveredBonk,
         hitAllowed: hitAllowed,
         player: pRecord,
@@ -4802,6 +4875,13 @@ async function handleWorld3D(request, env, path, cors) {
         spectating: Boolean(me.spectateRoundKey && me.spectateRoundKey === roundInfo.roundKey),
         reconnected: !!playerOutcome.reconnected,
         lastClaim: playerOutcome.claimResult || null,
+        crownDwell: (playerOutcome.dwellResult && playerOutcome.dwellResult.points > 0)
+          ? {
+            points: playerOutcome.dwellResult.points,
+            seconds: playerOutcome.dwellResult.seconds,
+            tier: playerOutcome.dwellResult.tier
+          }
+          : null,
         bonk: playerOutcome.deliveredBonk || null,
         lastHitCount: appliedHitCount
       },

@@ -1744,4 +1744,112 @@ test('wait rim uses Kenney props outside the 50-player rings, and animal clips s
   assert.ok(total < 8 * 1024 * 1024, `animal pack ${total} bytes`);
 });
 
+test('crown pyramid seconds are awarded by the server and survive the next sync', async () => {
+  const sharedDb = createSharedWorldD1();
+  const baseNow = Date.now();
+  const env = { DB: sharedDb, JWT_SECRET: SECRET, NOW: baseNow };
+
+  async function post(path, body) {
+    const res = await worker.fetch(new Request('https://auth.example.com' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:8080' },
+      body: JSON.stringify(body)
+    }), env);
+    return { status: res.status, data: await res.json() };
+  }
+
+  const joined = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    name: '皇冠',
+    x: 0,
+    y: 2.05,
+    z: 0,
+    modeState: { mode: 'crown', topic: 'notes', seed: 42 }
+  });
+  assert.equal(joined.status, 200);
+
+  const started = await post('/world/host', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    action: 'start_show',
+    mode: 'crown',
+    topic: 'notes',
+    seed: 42,
+    settings: { roundSec: 16, revealSec: 3, escalate: false, autoAdvance: true }
+  });
+  assert.equal(started.status, 200);
+  assert.equal(started.data.roundInfo.effectiveMode, 'crown');
+  const roundKey = started.data.roundInfo.roundKey;
+
+  const t0 = baseNow + WORLD_STAGE_LOAD_MS + 800;
+  env.NOW = t0;
+  const first = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    x: 0,
+    y: 2.05,
+    z: 0,
+    roundClaim: { roundKey: roundKey, answer: 'C4 (Do)', points: 999, won: true }
+  });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.self.score, 0, 'an answer string does not pay the pyramid');
+  assert.equal(first.data.self.crownDwell, null);
+
+  env.NOW = t0 + 1000;
+  const second = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    x: 0,
+    y: 2.05,
+    z: 0,
+    roundClaim: { roundKey: roundKey, points: 40, won: true }
+  });
+  assert.equal(second.status, 200);
+  assert.equal(second.data.self.score, 40);
+  assert.equal(second.data.self.crownDwell.tier, 40);
+  assert.equal(second.data.self.crownDwell.points, 40);
+
+  env.NOW = t0 + 1500;
+  const outer = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    x: 6,
+    y: 0.5,
+    z: 0
+  });
+  assert.equal(outer.data.self.score, 40, 'moving to the outer tier does not pay a partial second');
+
+  env.NOW = t0 + 2500;
+  const third = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    x: 6,
+    y: 0.5,
+    z: 0,
+    roundClaim: { roundKey: roundKey, answer: 'C4 (Do)', points: 20, won: true }
+  });
+  assert.equal(third.status, 200);
+  assert.equal(third.data.self.score, 60, 'one outer-tier second is 20, and forged points are ignored');
+  assert.equal(third.data.self.crownDwell.tier, 20);
+
+  env.NOW = t0 + 3200;
+  const kept = await post('/world/sync', {
+    room: 'CROWN1',
+    id: 'crown_player_01',
+    clientKey: 'crown_player_key_01',
+    x: 30,
+    y: 0,
+    z: 0
+  });
+  assert.equal(kept.data.self.score, 60, 'the next sync keeps the server score after leaving the pyramid');
+  assert.equal(kept.data.self.crownDwell, null);
+});
+
 
