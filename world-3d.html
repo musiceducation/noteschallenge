@@ -7,7 +7,7 @@
   <meta name="description" content="支援 50 人同場連線的 3D 糖豆人音樂派對世界！內建巨型立體鋼琴階梯、黑膠離心轉盤、峽谷擺錘音門、蜂巢地磚、四島鼓陣與金字塔皇冠山丘。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Source+Sans+3:wght@400;600;700&family=Spectral:wght@600;700&display=swap" rel="stylesheet" />
   <script>
     /* PLACEHOLDER — Kenneth: swap for the official Notes Challenge App Store URL. */
     window.NOTES_CHALLENGE_APP_STORE_URL = 'https://apps.apple.com/app/id0000000000';
@@ -921,6 +921,227 @@
       .fg-bottom-bar { justify-content: center; }
       .fg-play-btn { width: 100%; padding: 13px 20px; }
       .fg-swatch-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+  </style>
+  <style id="sg-chrome">
+    /* Starglade panel language for the world-3d UI layer. Question card stays light. */
+    :root {
+      --sg-ink: #fffaee;
+      --sg-light: #fff3d0;
+      --sg-muted: #b7cbdc;
+      --sg-gold: #efcf90;
+      --sg-wire: #cfa66cbb;
+      --sg-panel: linear-gradient(155deg, #122d44 0%, #081828 52%, #081829 100%);
+      --sg-serif: "Spectral", "Noto Sans TC", Georgia, serif;
+      --sg-sans: "Source Sans 3", "Noto Sans TC", system-ui, sans-serif;
+      --sg-gem: polygon(5% 50%, 10% 0, 94% 0, 99% 24%, 99% 76%, 94% 100%, 10% 100%);
+    }
+    body { font-family: var(--sg-sans); }
+    .hud-pill,
+    .icon-btn,
+    .classroom-phase-bar,
+    .modal,
+    .stage-load-panel,
+    .board-mini,
+    .fg-brand-tag,
+    .fg-side-panel,
+    .boot-splash,
+    .host-playing-bar,
+    .podium-toast,
+    .standings-grid {
+      background: var(--sg-panel);
+      color: var(--sg-ink);
+      border: 1px solid var(--sg-wire);
+      box-shadow: 0 18px 48px rgba(1, 7, 17, 0.45), 0 0 0 3px #061421;
+    }
+    .boot-splash {
+      background: radial-gradient(at 50% 0%, #29586e, transparent 46%), #071625;
+      border: 0;
+      box-shadow: none;
+    }
+    .boot-title, .boot-status { color: var(--sg-light); font-family: var(--sg-serif); text-shadow: none; }
+    .boot-bar { background: #031422; border: 1px solid var(--sg-wire); }
+    .boot-bar-fill { background: linear-gradient(110deg, #267687, #a3fcff 86%, #ffdfac); }
+    .hud-pill, .board-mini, .fg-brand-tag { box-shadow: 0 12px 28px rgba(1, 7, 17, 0.35); }
+    .hud-stat small, .board-mini-head, .fg-pane-sub, .cpb-sub, .modal p.lead, .picker-label { color: var(--sg-muted); }
+    .hud-stat span, .cpb-title, .modal h1, .modal h2, .fg-pane-title, .fg-brand-tag h1,
+    .stage-load-title, .results-score, .stage-load-kicker, .results-kicker {
+      color: var(--sg-light);
+      font-family: var(--sg-serif);
+      font-weight: 600;
+    }
+    .fg-brand-tag p, .stage-load-tip, .modal.results-card .lead { color: var(--sg-muted); }
+    .icon-btn {
+      border-radius: 999px;
+      background: linear-gradient(140deg, #12293de8, #081523ec);
+      color: #fff1c7;
+      border: 1px solid #dbbf82b2;
+      box-shadow: inset 0 0 0 2px #0d1c29;
+    }
+    .icon-btn.btn-host-panel,
+    .fg-play-btn,
+    .primary-btn,
+    .cpb-btn.play,
+    .cpb-btn.primary {
+      color: #fff4d9;
+      font-family: var(--sg-serif);
+      font-weight: 600;
+      background: linear-gradient(173deg, #885264 -40%, #332443 42%, #17162e 64%, #093147);
+      border: 1px solid #efcf90;
+      border-radius: 0;
+      clip-path: var(--sg-gem);
+      box-shadow: inset 0 0 0 2px #eaa773;
+      text-shadow: 0 1px 2px #03031e;
+      transform: none;
+    }
+    .fg-play-btn span { transform: none; }
+    .fg-play-btn { padding: 14px 28px; }
+    .cpb-btn {
+      background: #031422;
+      color: var(--sg-ink);
+      border: 1px solid rgba(94, 130, 141, 0.55);
+      border-radius: 7px;
+    }
+    .cpb-btn.danger { background: #3a1820; color: #ffd0d6; border-color: #885264; }
+    .fg-nav-tabs {
+      background: #03101c;
+      border: 1px solid var(--sg-wire);
+    }
+    .fg-tab { color: var(--sg-muted); }
+    .fg-tab.active {
+      color: #fff5dc;
+      background: linear-gradient(#1c7182, #105268);
+      box-shadow: inset 0 0 0 1px #66c7cbbb;
+    }
+    .modal, .fg-side-panel, .stage-load-panel, .classroom-phase-bar {
+      border-radius: 12px;
+    }
+    .modal.results-card {
+      background: var(--sg-panel);
+      border: 1px solid var(--sg-wire);
+      color: var(--sg-ink);
+    }
+    .modal.results-card h2 { color: var(--sg-light); font-family: var(--sg-serif); }
+    .modal.results-card .podium-item,
+    .podium-item,
+    .stage-row,
+    .rule-card,
+    .quiz-item-card,
+    .mode-card-btn,
+    .seg-btn,
+    .fg-swatch,
+    .token-row {
+      background: #031422;
+      color: var(--sg-ink);
+      border: 1px solid rgba(94, 130, 141, 0.45);
+    }
+    .seg-btn.active,
+    .fg-swatch.active,
+    .mode-card-btn.active {
+      color: #fff5dc;
+      background: linear-gradient(#1c7182, #105268);
+      border-color: #66c7cbbb;
+    }
+    .mode-card-btn span { color: var(--sg-muted); }
+    .room-input,
+    .stage-row select,
+    .stage-row input,
+    .rule-card select,
+    .quiz-item-inputs input,
+    .quiz-item-inputs select,
+    .quiz-field {
+      background: #020d16;
+      color: var(--sg-ink);
+      border: 1px solid rgba(94, 130, 141, 0.55);
+    }
+    .board-row { color: var(--sg-ink); }
+    .board-row:first-child { background: rgba(239, 207, 144, 0.16); color: var(--sg-light); }
+    .board-row.me, .board-row.pinned-me { color: #fff5dc; background: rgba(28, 113, 130, 0.45); }
+    .mini-btn, .full-board-btn, .share-btn, .secondary-btn {
+      background: #031422;
+      color: var(--sg-light);
+      border: 1px solid var(--sg-wire);
+    }
+    .best-bar, .stage-pill, .topic-tag, .cpb-pill {
+      background: #031422;
+      color: var(--sg-light);
+      border: 1px solid rgba(207, 166, 108, 0.55);
+    }
+    .standings-grid { border-radius: 12px; }
+    /* Play HUD: light question card, dark ink, gold frame. No extra dark veil. */
+    .prompt-card {
+      background: rgba(255, 248, 238, 0.96);
+      color: #1a140c;
+      border: 1px solid #c9a36a;
+      box-shadow: 0 10px 24px rgba(7, 22, 37, 0.18);
+    }
+    .prompt-title { color: #1a140c; text-shadow: none; font-family: var(--sg-serif); }
+    .prompt-sub { color: #3d3428; text-shadow: none; }
+    .prompt-badge, .timer-badge, .standing-pill, .replay-audio-btn {
+      background: #fff3d0;
+      color: #3a2208;
+      border: 1px solid #c9a36a;
+    }
+    .timer-badge.urgent { background: #ffe4e4; color: #9f1239; border-color: #e11d48; }
+    .prompt-staff { background: #ffffff; border: 1px solid #c9a36a; }
+    .progress-track { background: rgba(26, 20, 12, 0.12); }
+    .ctrl-hint {
+      background: rgba(255, 248, 238, 0.92);
+      color: #1a140c;
+      border: 1px solid #c9a36a;
+    }
+    .arc-btn { border-color: #efcf90; font-family: var(--sg-sans); }
+    .joy-base { border-color: #dbbf82b2; }
+    .layout-dock {
+      background: rgba(8, 24, 40, 0.88);
+      border: 1px solid var(--sg-wire);
+    }
+    .layout-chip.active { background: #fff8ee; color: #1a140c; }
+    .mobile-rank-btn {
+      background: linear-gradient(173deg, #885264, #093147);
+      color: #fff4d9;
+      border: 1px solid #efcf90;
+      font-family: var(--sg-serif);
+    }
+    .stage-intro-banner {
+      background: var(--sg-panel);
+      border: 1px solid var(--sg-wire);
+      color: var(--sg-light);
+    }
+    .stage-intro-title, .stage-intro-kicker { font-family: var(--sg-serif); }
+    .quiz-vex-preview { background: #ffffff; border: 1px solid #c9a36a; }
+    .fg-pane-title { flex-wrap: wrap; align-items: flex-start; }
+    .room-row { flex-wrap: wrap; }
+    .room-input { min-width: 0; }
+    @media (max-width: 860px) {
+      .fg-stage { justify-content: flex-start; gap: 8px; }
+      .fg-middle { flex: 1 1 auto; min-height: 0; overflow: hidden; justify-content: flex-end; }
+      .fg-hero-col { height: auto; flex: 0 0 auto; max-width: 100%; }
+      .fg-spin-hint { max-width: calc(100vw - 28px); white-space: normal; }
+      .fg-side-panel { width: 100%; height: auto; max-height: min(42vh, 340px); overflow-y: auto; }
+      .fg-bottom-bar { flex: 0 0 auto; position: relative; z-index: 2; }
+      .fg-play-btn { width: min(100%, 460px); font-size: 1rem; padding: 12px 16px; }
+      .fg-tab { padding: 6px 10px; font-size: 0.78rem; }
+      .best-bar { font-size: 0.68rem; padding: 4px 8px; }
+      .icon-btn { font-size: 0.72rem; padding: 0 8px; height: 34px; }
+    }
+    @media (max-width: 520px) {
+      .fg-id-group:first-child .best-bar:first-child { display: none; }
+      .fg-topbar { flex-wrap: nowrap; align-items: center; gap: 4px; }
+      .fg-id-group .best-bar { white-space: nowrap; font-size: 0.62rem; padding: 4px 6px; }
+      .fg-nav-tabs { flex: 1 1 auto; min-width: 0; padding: 3px; gap: 3px; }
+      .fg-tab { flex: 1 1 0; padding: 6px 2px; font-size: 0.66rem; }
+      .fg-id-group:last-child .icon-btn { padding: 0 8px; }
+    }
+    .prompt-wrap { top: 84px; width: min(92vw, 440px); }
+    @media (max-width: 700px) {
+      .hud-top { flex-wrap: wrap; }
+      .hud-pill, .hud-actions { max-width: 100%; }
+      .hud-actions { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+      .prompt-wrap { top: 168px; }
+      .icon-btn { white-space: nowrap; }
+      .mobile-rank-btn { top: auto; bottom: 156px; }
+      .classroom-phase-bar { top: 132px; width: min(560px, calc(100vw - 16px)); }
     }
   </style>
 </head>
