@@ -11,6 +11,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/vexflow@5.0.0/build/cjs/vexflow.min.js" defer></script>
+  <script src="auth-config.js"></script>
   <script src="world-3d-logic.js"></script>
   <style>
     :root {
@@ -1318,6 +1319,10 @@
                   <strong id="stuWaitTitle" style="font-size:0.96rem;">⏳ 等候老師開始⋯</strong>
                   <span class="cpb-pill" id="stuWaitCode">房號 ------</span>
                 </div>
+                <div id="stuAuthPrompt" style="display:none; background:rgba(254,226,226,0.92); border:1px solid #fca5a5; border-radius:12px; padding:10px 12px; margin:4px 0; color:#991b1b; font-size:0.82rem; font-weight:700;">
+                  <div id="stuAuthPromptMsg" style="margin-bottom:8px;">🔒 此為老師課室房間，請先登入課堂帳號！</div>
+                  <button type="button" class="tw-cta-big" id="btnStuGoLogin" style="padding:8px 12px; font-size:0.86rem;">🔑 前往登入課堂帳號（登入後自動返回房間）</button>
+                </div>
                 <div class="cpb-sub" id="stuWaitStage">第 1 關地形準備中，老師一按開始就會自動跳進 3D 舞台！</div>
                 <div style="font-size:0.76rem;font-weight:800;color:#0369a1;" id="stuWaitCount">👥 目前大廳共 1 位同學</div>
                 <div class="proj-roster-wall" id="stuWaitRoster"></div>
@@ -1612,9 +1617,18 @@
         const s = JSON.parse(localStorage.getItem('musicGameSettingsV4') || '{}') || {};
         let name = (s.savedName === '__other__' ? s.savedCustomName : s.savedName) || '';
         name = String(name || '').trim();
-        if (!name || name === '訪客' || name === '__other__') return null;
-        return { name, grade: parseInt(s.userGrade, 10) || 0, class: String(s.userClass || 'A'), id: String(s.userId || '') };
-      } catch (e) { return null; }
+        if (name && name !== '訪客' && name !== '__other__') {
+          return { name, grade: parseInt(s.userGrade, 10) || 0, class: String(s.userClass || 'A'), id: String(s.userId || '') };
+        }
+      } catch (e) {}
+      try {
+        const c = JSON.parse(localStorage.getItem('ncCodeSession') || 'null');
+        const b = c && c.binding;
+        if (b && b.name) {
+          return { name: String(b.name).trim(), grade: parseInt(b.grade, 10) || 0, class: String(b.class || 'A'), id: '' };
+        }
+      } catch (e) {}
+      return null;
     }
     const meUser = readStoredStudent();
     const myDisplayName = meUser ? `${meUser.name}${meUser.class ? '·' + meUser.class : ''}` : '訪客柴犬';
@@ -1624,19 +1638,107 @@
     document.getElementById('bestScoreBadge').textContent = `🏆 最高紀錄：${readBestScore()} 分`;
 
     // =========================================================================
-    // 2. WEB AUDIO ENGINE + 120 BPM PROCEDURAL MARIMBA PARTY GROOVE
+    // 2. WEB AUDIO ENGINE + EXTERNAL AUDIO LOADER (GOOGLE FLOW ASSETS) + FALLBACK
     // =========================================================================
     let audioCtx = null;
     let muted = false;
     let bgmEnabled = true;
     let bgmDuckUntil = 0;
+    let audioUnlocked = false;
+
+    const AUDIO_ASSET_BASE = 'audio/world-3d/';
+    const SFX_ASSET_KEYS = ['jump', 'dive', 'boop', 'bounce', 'boost', 'tick', 'ok', 'fanfare', 'fail'];
+    const sfxBuffers = Object.create(null);
+    const bgmTracks = Object.create(null); // { lobby: HTMLAudioElement, party: HTMLAudioElement }
+    const bgmReady = Object.create(null);
+    let externalAudioPreloadStarted = false;
+
+    async function loadAudioBufferWithFallback(name) {
+      if (!audioCtx) return null;
+      for (const ext of ['.mp3', '.wav']) {
+        try {
+          const res = await fetch(AUDIO_ASSET_BASE + name + ext);
+          if (!res.ok) continue;
+          const arr = await res.arrayBuffer();
+          return await audioCtx.decodeAudioData(arr);
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    async function loadBgmTrackWithFallback(key, fileStem) {
+      for (const ext of ['.mp3', '.wav']) {
+        const url = AUDIO_ASSET_BASE + fileStem + ext;
+        try {
+          const res = await fetch(url, { method: 'HEAD' });
+          if (!res.ok) continue;
+          const el = new Audio(url);
+          el.loop = true;
+          el.preload = 'auto';
+          el.volume = 0.36;
+          bgmTracks[key] = el;
+          bgmReady[key] = true;
+          syncExternalBgm();
+          return;
+        } catch (e) {}
+      }
+    }
+
+    function preloadExternalAudio() {
+      if (externalAudioPreloadStarted) return;
+      externalAudioPreloadStarted = true;
+      SFX_ASSET_KEYS.forEach((k) => {
+        loadAudioBufferWithFallback('sfx-' + k).then((buf) => {
+          if (buf) sfxBuffers[k] = buf;
+        });
+      });
+      loadBgmTrackWithFallback('lobby', 'bgm-lobby');
+      loadBgmTrackWithFallback('party', 'bgm-party');
+    }
+
+    function playSfxBuffer(key, vol) {
+      if (muted || !audioCtx || !sfxBuffers[key]) return false;
+      try {
+        const src = audioCtx.createBufferSource();
+        const g = audioCtx.createGain();
+        src.buffer = sfxBuffers[key];
+        g.gain.setValueAtTime(vol == null ? 0.55 : vol, audioCtx.currentTime);
+        src.connect(g);
+        g.connect(audioCtx.destination);
+        src.start(0);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function syncExternalBgm() {
+      const wantKey = (typeof state !== 'undefined' && state && state.started) ? 'party' : 'lobby';
+      const activeTrack = bgmReady[wantKey] ? bgmTracks[wantKey] : null;
+      const shouldPlay = audioUnlocked && !muted && bgmEnabled && !!activeTrack;
+      const ducked = performance.now() < bgmDuckUntil;
+      ['lobby', 'party'].forEach((k) => {
+        const el = bgmTracks[k];
+        if (!el) return;
+        if (shouldPlay && k === wantKey) {
+          el.volume = ducked ? 0.08 : 0.36;
+          if (el.paused) el.play().catch(() => {});
+        } else if (!el.paused) {
+          el.pause();
+        }
+      });
+      return shouldPlay;
+    }
 
     function unlockAudio() {
+      audioUnlocked = true;
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
         if (!audioCtx) audioCtx = new AC();
         if (audioCtx.state === 'suspended') audioCtx.resume();
+        preloadExternalAudio();
+        syncExternalBgm();
       } catch (e) {}
     }
 
@@ -1659,23 +1761,25 @@
     function playChord(freqs, dur) {
       if (!Array.isArray(freqs)) return;
       bgmDuckUntil = performance.now() + 1800;
+      syncExternalBgm();
       freqs.forEach((f, i) => playTone(f, dur || 0.82, 'triangle', 0.12, i * 0.025));
     }
     function playSequence(freqs, stepDur) {
       if (!Array.isArray(freqs)) return;
       bgmDuckUntil = performance.now() + (freqs.length * (stepDur || 0.3) * 1000 + 800);
+      syncExternalBgm();
       freqs.forEach((f, i) => playTone(f, (stepDur || 0.3) * 0.9, 'triangle', 0.14, i * (stepDur || 0.3)));
     }
 
-    const sfxJump = () => { playTone(370, 0.11, 'sine', 0.11, 0); playTone(554, 0.11, 'sine', 0.09, 0.04); };
-    const sfxDive = () => { playTone(260, 0.1, 'triangle', 0.13, 0); playTone(440, 0.13, 'triangle', 0.11, 0.04); };
-    const sfxBoop = () => { playTone(523.25, 0.12, 'sine', 0.13, 0); playTone(659.25, 0.12, 'sine', 0.12, 0.04); playTone(1046.5, 0.16, 'triangle', 0.12, 0.08); };
-    const sfxBounce = () => { playTone(150, 0.22, 'sine', 0.18, 0); playTone(523.25, 0.18, 'triangle', 0.12, 0.04); };
-    const sfxBoost = () => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(f, 0.11, 'sine', 0.1, i * 0.032));
-    const sfxTick = () => playTone(880, 0.055, 'sine', 0.07, 0);
-    const sfxOk = () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.2, 'triangle', 0.13, i * 0.05));
-    const sfxFanfare = () => [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.14, i * 0.09));
-    const sfxFail = () => { playTone(210, 0.2, 'sawtooth', 0.08, 0); playTone(155, 0.25, 'sawtooth', 0.08, 0.09); };
+    const sfxJump = () => { if (playSfxBuffer('jump', 0.5)) return; playTone(370, 0.11, 'sine', 0.11, 0); playTone(554, 0.11, 'sine', 0.09, 0.04); };
+    const sfxDive = () => { if (playSfxBuffer('dive', 0.55)) return; playTone(260, 0.1, 'triangle', 0.13, 0); playTone(440, 0.13, 'triangle', 0.11, 0.04); };
+    const sfxBoop = () => { if (playSfxBuffer('boop', 0.6)) return; playTone(523.25, 0.12, 'sine', 0.13, 0); playTone(659.25, 0.12, 'sine', 0.12, 0.04); playTone(1046.5, 0.16, 'triangle', 0.12, 0.08); };
+    const sfxBounce = () => { if (playSfxBuffer('bounce', 0.62)) return; playTone(150, 0.22, 'sine', 0.18, 0); playTone(523.25, 0.18, 'triangle', 0.12, 0.04); };
+    const sfxBoost = () => { if (playSfxBuffer('boost', 0.55)) return; [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => playTone(f, 0.11, 'sine', 0.1, i * 0.032)); };
+    const sfxTick = () => { if (playSfxBuffer('tick', 0.45)) return; playTone(880, 0.055, 'sine', 0.07, 0); };
+    const sfxOk = () => { if (playSfxBuffer('ok', 0.6)) return; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.2, 'triangle', 0.13, i * 0.05)); };
+    const sfxFanfare = () => { if (playSfxBuffer('fanfare', 0.65)) return; [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.14, i * 0.09)); };
+    const sfxFail = () => { if (playSfxBuffer('fail', 0.55)) return; playTone(210, 0.2, 'sawtooth', 0.08, 0); playTone(155, 0.25, 'sawtooth', 0.08, 0.09); };
 
     const GROOVE_MELODY = [523.25, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 0, 392.00, 523.25, 659.25, 587.33, 523.25, 0];
     const GROOVE_BASS   = [130.81, 0, 196.00, 0,      146.83, 0,      196.00, 0,      130.81, 0, 196.00, 0,      174.61, 0,      196.00, 0];
@@ -1985,6 +2089,14 @@
       condRib: regGeo(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 12)),
       starStem: regGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.35, 6)),
       starOrb: regGeo(new THREE.OctahedronGeometry(0.18, 0)),
+      noteHead: regGeo(new THREE.SphereGeometry(0.14, 10, 8)),
+      noteFlag: regGeo(new THREE.BoxGeometry(0.24, 0.08, 0.06)),
+      coolLens: regGeo(new THREE.BoxGeometry(0.18, 0.09, 0.05)),
+      coolBridge: regGeo(new THREE.BoxGeometry(0.1, 0.03, 0.04)),
+      faceStar: regGeo(new THREE.OctahedronGeometry(0.08, 0)),
+      winkLid: regGeo(new THREE.BoxGeometry(0.16, 0.045, 0.04)),
+      blimpEnv: regGeo(new THREE.SphereGeometry(3.4, 14, 12)),
+      blimpBasket: regGeo(new THREE.CylinderGeometry(0.9, 0.75, 1.1, 10)),
       particle: regGeo(new THREE.BoxGeometry(0.26, 0.26, 0.26))
     };
 
@@ -2222,10 +2334,10 @@
       } else if (hatType === 'note') {
         const stem = new THREE.Mesh(GEO.starStem, MAT.pink);
         stem.position.set(0.05, 2.08, 0);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), MAT.pink);
+        const head = new THREE.Mesh(GEO.noteHead, MAT.pink);
         head.scale.set(1.2, 0.9, 0.9);
         head.position.set(-0.04, 1.92, 0);
-        const flag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.06), MAT.gold);
+        const flag = new THREE.Mesh(GEO.noteFlag, MAT.gold);
         flag.position.set(0.16, 2.24, 0);
         flag.rotation.z = -0.35;
         g.add(stem, head, flag);
@@ -2236,21 +2348,21 @@
     function buildFaceOverlay(faceType) {
       const g = new THREE.Group();
       if (faceType === 'cool') {
-        const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.05), MAT.dark);
+        const lensL = new THREE.Mesh(GEO.coolLens, MAT.dark);
         lensL.position.set(-0.14, 1.46, 0.74);
-        const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.05), MAT.dark);
+        const lensR = new THREE.Mesh(GEO.coolLens, MAT.dark);
         lensR.position.set(0.14, 1.46, 0.74);
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.04), MAT.gold);
+        const bridge = new THREE.Mesh(GEO.coolBridge, MAT.gold);
         bridge.position.set(0, 1.48, 0.76);
         g.add(lensL, lensR, bridge);
       } else if (faceType === 'star') {
-        const starL = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), MAT.star);
+        const starL = new THREE.Mesh(GEO.faceStar, MAT.star);
         starL.position.set(-0.14, 1.48, 0.72);
-        const starR = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), MAT.star);
+        const starR = new THREE.Mesh(GEO.faceStar, MAT.star);
         starR.position.set(0.14, 1.48, 0.72);
         g.add(starL, starR);
       } else if (faceType === 'wink') {
-        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.04), MAT.dark);
+        const lid = new THREE.Mesh(GEO.winkLid, MAT.dark);
         lid.position.set(0.14, 1.48, 0.74);
         lid.rotation.z = -0.35;
         g.add(lid);
@@ -2396,31 +2508,38 @@
     const cloudMat = regMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
     const puffGeo = regGeo(new THREE.SphereGeometry(2.8, 10, 10));
     const blimpColors = [0xf472b6, 0xfacc15, 0xa855f7, 0x38bdf8];
-    for (let i = 0; i < 18; i++) {
-      const ang = (i / 18) * Math.PI * 2;
+    const cloudCount = 18;
+    const cloudPuffsInst = new THREE.InstancedMesh(puffGeo, cloudMat, cloudCount * 3);
+    const _decorDummy = new THREE.Object3D();
+    let puffIdx = 0;
+    for (let i = 0; i < cloudCount; i++) {
+      const ang = (i / cloudCount) * Math.PI * 2;
       const dist = 50 + (i % 3) * 10;
-      const cg = new THREE.Group();
+      const cx = Math.cos(ang) * dist;
+      const cy = -4 + (i % 3) * 3.5;
+      const cz = Math.sin(ang) * dist;
       for (let j = 0; j < 3; j++) {
-        const puff = new THREE.Mesh(puffGeo, cloudMat);
-        puff.scale.setScalar(j === 1 ? 1.3 : 0.95);
-        puff.position.set((j - 1) * 2.5, j === 1 ? 0.7 : 0, (j % 2) * 0.6);
-        cg.add(puff);
+        _decorDummy.position.set(cx + (j - 1) * 2.5, cy + (j === 1 ? 0.7 : 0), cz + (j % 2) * 0.6);
+        _decorDummy.rotation.set(0, 0, 0);
+        _decorDummy.scale.setScalar(j === 1 ? 1.3 : 0.95);
+        _decorDummy.updateMatrix();
+        cloudPuffsInst.setMatrixAt(puffIdx++, _decorDummy.matrix);
       }
-      cg.position.set(Math.cos(ang) * dist, -4 + (i % 3) * 3.5, Math.sin(ang) * dist);
-      skyDecorGroup.add(cg);
 
       if (i % 4 === 0) {
         const balloon = new THREE.Group();
-        const bMat = new THREE.MeshStandardMaterial({ color: blimpColors[(i / 4) % 4], roughness: 0.64, metalness: 0 });
-        const env = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 12), bMat);
+        const bMat = regMat(new THREE.MeshStandardMaterial({ color: blimpColors[(i / 4) % 4], roughness: 0.64, metalness: 0 }));
+        const env = new THREE.Mesh(GEO.blimpEnv, bMat);
         env.scale.set(1, 1.25, 1);
-        const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.75, 1.1, 10), MAT.gold);
+        const basket = new THREE.Mesh(GEO.blimpBasket, MAT.gold);
         basket.position.y = -4.6;
         balloon.add(env, basket);
         balloon.position.set(Math.cos(ang + 0.2) * 56, 13 + (i % 3) * 3, Math.sin(ang + 0.2) * 56);
         skyDecorGroup.add(balloon);
       }
     }
+    cloudPuffsInst.instanceMatrix.needsUpdate = true;
+    skyDecorGroup.add(cloudPuffsInst);
     scene.add(skyDecorGroup);
 
     const islandGroup = new THREE.Group();
@@ -2448,15 +2567,30 @@
     islandGroup.add(outerRing, trimRing, underRock);
     scene.add(islandGroup);
 
-    // Pooled 3D Particles + Soundwave / Dive Wind Rings
+    // Pooled 3D Particles (InstancedMesh: 65 particles in 1 draw call) + Soundwave Rings
     const PARTICLE_COLORS = [0xf43f5e, 0xfacc15, 0x38bdf8, 0x10b981, 0xa855f7];
+    const PARTICLE_COUNT = 65;
+    const particleInstMat = regMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const particleInst = new THREE.InstancedMesh(GEO.particle, particleInstMat, PARTICLE_COUNT);
+    particleInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    particleInst.frustumCulled = false;
+    scene.add(particleInst);
+
+    const _pDummy = new THREE.Object3D();
+    const _pColor = new THREE.Color();
     const particlePool = [];
-    for (let i = 0; i < 65; i++) {
-      const m = new THREE.Mesh(GEO.particle, regMat(new THREE.MeshBasicMaterial({ color: PARTICLE_COLORS[i % PARTICLE_COLORS.length] })));
-      m.visible = false;
-      scene.add(m);
-      particlePool.push({ mesh: m, life: 0, vx: 0, vy: 0, vz: 0 });
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      _pDummy.position.set(0, -100, 0);
+      _pDummy.scale.setScalar(0);
+      _pDummy.updateMatrix();
+      particleInst.setMatrixAt(i, _pDummy.matrix);
+      _pColor.setHex(PARTICLE_COLORS[i % PARTICLE_COLORS.length]);
+      particleInst.setColorAt(i, _pColor);
+      particlePool.push({ x: 0, y: -100, z: 0, rx: 0, ry: 0, life: 0, vx: 0, vy: 0, vz: 0 });
     }
+    particleInst.instanceMatrix.needsUpdate = true;
+    if (particleInst.instanceColor) particleInst.instanceColor.needsUpdate = true;
+
     function spawnBurst(wx, wy, wz, count) {
       let spawned = 0;
       for (let i = 0; i < particlePool.length && spawned < (count || 14); i++) {
@@ -2464,14 +2598,20 @@
         if (p.life > 0) continue;
         const a = Math.random() * Math.PI * 2;
         const spd = 3.5 + Math.random() * 7.2;
-        p.mesh.position.set(wx, wy, wz);
+        p.x = wx; p.y = wy; p.z = wz;
+        p.rx = 0; p.ry = 0;
         p.vx = Math.cos(a) * spd;
         p.vz = Math.sin(a) * spd;
         p.vy = 4.5 + Math.random() * 7.0;
         p.life = 0.65 + Math.random() * 0.4;
-        p.mesh.visible = true;
+        _pDummy.position.set(p.x, p.y, p.z);
+        _pDummy.rotation.set(0, 0, 0);
+        _pDummy.scale.setScalar(1);
+        _pDummy.updateMatrix();
+        particleInst.setMatrixAt(i, _pDummy.matrix);
         spawned++;
       }
+      if (spawned > 0) particleInst.instanceMatrix.needsUpdate = true;
     }
 
     const shockRings = [];
@@ -3145,7 +3285,8 @@
     function scheduleGrooveTick() {
       const bpm = (state.escalation && state.escalation.bpm) || 120;
       const stepMs = Math.max(175, Math.round(30000 / bpm));
-      if (state.started && !muted && bgmEnabled && audioCtx && audioCtx.state === 'running' && performance.now() >= bgmDuckUntil) {
+      const externalPlaying = syncExternalBgm();
+      if (!externalPlaying && state.started && !muted && bgmEnabled && audioCtx && audioCtx.state === 'running' && performance.now() >= bgmDuckUntil) {
         const mFreq = GROOVE_MELODY[grooveStep % GROOVE_MELODY.length];
         const bFreq = GROOVE_BASS[grooveStep % GROOVE_BASS.length];
         if (mFreq > 0) playTone(mFreq, 0.12, 'sine', 0.036, 0);
@@ -3857,6 +3998,7 @@
       bgmEnabled = !bgmEnabled;
       e.currentTarget.textContent = bgmEnabled ? '🎵 節拍' : '🎵 靜音';
       e.currentTarget.classList.toggle('bgm-on', bgmEnabled);
+      syncExternalBgm();
     });
 
     document.getElementById('btnNameMode').addEventListener('click', (e) => {
@@ -4122,7 +4264,7 @@
     document.getElementById('btnDive').addEventListener('click', () => { unlockAudio(); doDive(); });
     document.getElementById('btnWaveBoop').addEventListener('click', () => { unlockAudio(); doSoundwaveBoop(); });
     document.getElementById('btnDance').addEventListener('click', () => { unlockAudio(); doDance(); });
-    document.getElementById('btnMute').addEventListener('click', (e) => { muted = !muted; e.currentTarget.textContent = muted ? '🔇' : '🔊'; });
+    document.getElementById('btnMute').addEventListener('click', (e) => { muted = !muted; e.currentTarget.textContent = muted ? '🔇' : '🔊'; syncExternalBgm(); });
     document.getElementById('btnReplayAudio').addEventListener('click', () => { unlockAudio(); playQuestionAudio(state.currentChallenge); });
     document.getElementById('btnPortalGo').addEventListener('click', () => { if (state.activePortal) window.location.href = state.activePortal.url; });
 
@@ -4756,6 +4898,28 @@
       showBanner('🎥 老師投影模式已啟動！全班同步開賽！', 'ok');
     });
 
+    function showStudentAuthPrompt(msg) {
+      const box = document.getElementById('stuAuthPrompt');
+      const txt = document.getElementById('stuAuthPromptMsg');
+      const title = document.getElementById('stuWaitTitle');
+      if (txt && msg) txt.textContent = msg;
+      if (box) box.style.display = 'block';
+      if (title) title.textContent = '🔒 需要登入課堂帳號';
+    }
+    function hideStudentAuthPrompt() {
+      const box = document.getElementById('stuAuthPrompt');
+      const title = document.getElementById('stuWaitTitle');
+      if (box) box.style.display = 'none';
+      if (title && title.textContent === '🔒 需要登入課堂帳號') {
+        title.textContent = '⏳ 等候老師開始⋯';
+      }
+    }
+    document.getElementById('btnStuGoLogin').addEventListener('click', () => {
+      const code = getActiveRoomCode();
+      const ret = 'world-3d.html?room=' + encodeURIComponent(code);
+      location.href = 'index.html?returnTo=' + encodeURIComponent(ret);
+    });
+
     // Student Join & Waiting Lobby Controls
     function joinStudentRoomLobby(rawCode) {
       const code = String(rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12);
@@ -4769,6 +4933,7 @@
       document.getElementById('stuWaitCode').textContent = '房號 ' + code;
       document.getElementById('stuJoinBox').style.display = 'none';
       document.getElementById('stuWaitBox').style.display = 'flex';
+      hideStudentAuthPrompt();
       state.uiRole = 'student';
       state.roomConnected = true;
       state.kicked = false;
@@ -5576,21 +5741,41 @@
     let worldApiBase = '';
     let worldSyncApi = '';
     let worldHostApi = '';
-    fetch('auth-config.js').then(r => r.text()).then((txt) => {
-      const m = txt.match(/authApiBase\s*:\s*['"]([^'"]+)['"]/);
-      if (m && m[1]) {
-        worldApiBase = m[1].replace(/\/+$/, '');
-        worldSyncApi = worldApiBase + '/world/sync';
-        worldHostApi = worldApiBase + '/world/host';
-      }
-    }).catch(() => {});
+    function setWorldApiBase(rawBase) {
+      const clean = String(rawBase || '').trim().replace(/\/+$/, '');
+      if (!clean) return false;
+      worldApiBase = clean;
+      worldSyncApi = worldApiBase + '/world/sync';
+      worldHostApi = worldApiBase + '/world/host';
+      return true;
+    }
+    setWorldApiBase(window.MUSIC_APP_AUTH && window.MUSIC_APP_AUTH.authApiBase);
+    const worldApiReadyPromise = worldSyncApi
+      ? Promise.resolve(true)
+      : fetch('auth-config.js').then(r => r.text()).then((txt) => {
+          const m = txt.match(/authApiBase\s*:\s*['"]([^'"]+)['"]/);
+          return !!(m && m[1] && setWorldApiBase(m[1]));
+        }).catch(() => false);
+
+    function getWorldAuthToken() {
+      try {
+        const gTok = localStorage.getItem('ncWebGoogleSession') || '';
+        if (gTok) return gTok;
+      } catch (e) {}
+      try {
+        const cRaw = localStorage.getItem('ncCodeSession') || '';
+        if (cRaw) {
+          const parsed = JSON.parse(cRaw);
+          if (parsed && parsed.token) return String(parsed.token);
+        }
+      } catch (e) {}
+      return '';
+    }
 
     function getWorldAuthHeaders() {
       const headers = { 'Content-Type': 'application/json' };
-      try {
-        const tok = localStorage.getItem('ncWebGoogleSession') || '';
-        if (tok) headers.Authorization = 'Bearer ' + tok;
-      } catch (e) {}
+      const tok = getWorldAuthToken();
+      if (tok) headers.Authorization = 'Bearer ' + tok;
       return headers;
     }
 
@@ -5648,6 +5833,7 @@
     let lastSyncMs = 0;
 
     async function pollWorldSync(isInitialJoin) {
+      if (!worldSyncApi) await worldApiReadyPromise;
       if ((!state.started && !state.roomConnected) || !worldSyncApi || syncInFlight || state.kicked || state.authBlocked) return;
       syncInFlight = true;
       lastSyncMs = performance.now();
@@ -5690,19 +5876,33 @@
         const data = await res.json().catch(() => null);
         const tRecv = Date.now();
         if (!res.ok) {
-          if (data && data.error === 'kicked') {
+          const errCode = data && data.error;
+          if (errCode === 'kicked') {
             state.kicked = true;
+            state.roomConnected = false;
             showBanner('🚫 你已被房間主持移出', 'err');
-          } else if (data && data.error === 'classroom_auth_required') {
+          } else if (errCode === 'classroom_auth_required') {
             state.authBlocked = true;
-            showBanner('🔒 此為老師課室房間，請先回主頁登入課堂帳號！', 'err');
-          } else if (data && data.error === 'wrong_school') {
+            state.roomConnected = false;
+            showBanner('🔒 此為老師課室房間，請先登入課堂帳號！', 'err');
+            showStudentAuthPrompt('🔒 此為老師課室房間，請先登入課堂帳號！');
+          } else if (errCode === 'wrong_school') {
             state.authBlocked = true;
+            state.roomConnected = false;
             showBanner('🔒 此房間屬於其他學校課室，無法加入！', 'err');
+            showStudentAuthPrompt('🔒 此房間屬於其他學校課室，請切換正確學校帳號！');
+          } else if (res.status === 401 || errCode === 'unauthorized' || errCode === 'invalid_token' || errCode === 'not_on_roster') {
+            try { localStorage.removeItem('ncWebGoogleSession'); } catch (e) {}
+            try { localStorage.removeItem('ncCodeSession'); } catch (e) {}
+            state.authBlocked = true;
+            state.roomConnected = false;
+            showBanner('🔒 登入工作階段已過期或無效，請重新登入！', 'err');
+            showStudentAuthPrompt('🔒 登入工作階段已過期或無效，請重新登入課堂帳號！');
           }
           return;
         }
         if (!data || !data.ok) return;
+        hideStudentAuthPrompt();
         if (pendingClaim && state.pendingRoundClaims[0] === pendingClaim) {
           state.pendingRoundClaims.shift();
         }
@@ -6156,18 +6356,32 @@
         sr.mesh.scale.setScalar(0.3 + prog * sr.maxR);
         sr.mat.opacity = (1 - prog) * 0.85;
       }
+      let particlesDirty = false;
       for (let i = 0; i < particlePool.length; i++) {
         const p = particlePool[i];
         if (p.life <= 0) continue;
+        particlesDirty = true;
         p.life -= dt;
-        if (p.life <= 0) { p.mesh.visible = false; continue; }
+        if (p.life <= 0) {
+          _pDummy.position.set(0, -100, 0);
+          _pDummy.scale.setScalar(0);
+          _pDummy.updateMatrix();
+          particleInst.setMatrixAt(i, _pDummy.matrix);
+          continue;
+        }
         p.vy -= 18 * dt;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt;
-        p.mesh.position.z += p.vz * dt;
-        p.mesh.rotation.x += 6 * dt;
-        p.mesh.rotation.y += 5 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rx += 6 * dt;
+        p.ry += 5 * dt;
+        _pDummy.position.set(p.x, p.y, p.z);
+        _pDummy.rotation.set(p.rx, p.ry, 0);
+        _pDummy.scale.setScalar(1);
+        _pDummy.updateMatrix();
+        particleInst.setMatrixAt(i, _pDummy.matrix);
       }
+      if (particlesDirty) particleInst.instanceMatrix.needsUpdate = true;
 
       const spdMult = (state.escalation && state.escalation.speedMult) || 1.0;
       state.pendulumTime += dt * 2.8 * spdMult;

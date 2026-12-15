@@ -311,8 +311,8 @@ test('the live mode has no Google Sheet upload and does not touch the radar', ()
   assert.equal(workerSrc.includes('submitScoreToGAS'), false);
   assert.equal(workerSrc.includes('script.google.com'), false);
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /live-quiz\.js\?v=2/);
-  assert.match(html, /live-quiz\.css\?v=2/);
+  assert.match(html, /live-quiz\.js\?v=3/);
+  assert.match(html, /live-quiz\.css\?v=3/);
   assert.match(html, /id="enterLiveQuiz"/);
   assert.match(html, /id="screen-live"/);
 });
@@ -379,14 +379,16 @@ test('bank builders cover the classroom games and the device record drops test n
     question: {
       prompt: '四分音符通常唱什麼？',
       type: 'custom',
-      choices: [{ id: 'c1', label: 'ta', correct: true }, { id: 'c2', label: 'ti-ti' }]
+      choices: [{ id: 'c1', label: 'ta', correct: true, count: 3 }, { id: 'c2', label: 'ti-ti', count: 1 }]
     },
-    players: [{ name: '陳同學', avatar: '🎵', score: 1000 }],
-    yourChoice: '',
-    yourPoints: 0
-  }, { host: true });
+    players: [{ name: '陳同學', avatar: '🎵', score: 1000, you: true }],
+    yourChoice: 'c1',
+    yourPoints: 1000
+  }, { host: true, streak: 2 });
   assert.match(revealHtml, /lq-reveal\.webp/);
   assert.match(revealHtml, /lq-quiz\.webp/);
+  assert.match(revealHtml, /lq-kh-chart/);
+  assert.match(revealHtml, /lq-kh-feedback is-correct/);
   const fifth = LiveQuiz.vexSpec({
     clef: 'treble',
     notes: [{ pos: -2, acc: '' }, { pos: 2, acc: '' }]

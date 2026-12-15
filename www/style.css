@@ -9297,3 +9297,47 @@ a.hub-world-3d .hub-game-tag { background: linear-gradient(135deg, #f59e0b, #ec4
 .hub-rhythm-3d .hub-game-btn { background: linear-gradient(135deg, #06b6d4, #8b5cf6); color: #fff; }
 .hub-chord-3d .hub-game-btn { background: linear-gradient(135deg, #7c3aed, #ec4899); color: #fff; }
 .hub-world-3d .hub-game-btn { background: linear-gradient(135deg, #ec4899, #f59e0b); color: #fff; }
+
+/* ── UX Polish: High-Contrast Night Sky Labels, Mobile Header Pills & App Shell Tab Bar ── */
+#screen-hub .lobby-title {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: #FFFDF7 !important;
+  color: #FFFDF7 !important;
+  text-shadow: 0 3px 14px rgba(10, 18, 48, 0.55);
+}
+#screen-hub .lobby-sub {
+  color: #E2E8F0 !important;
+  text-shadow: 0 2px 8px rgba(10, 18, 48, 0.45);
+}
+.clef-selector-label {
+  color: #FFFDF7 !important;
+  font-weight: 800;
+  text-shadow: 0 2px 8px rgba(10, 18, 48, 0.55);
+}
+.lobby-actions .hub-profile-corner-btn,
+.lobby-actions #hubSignOutBtn {
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+#screen-app-root .app-panel-title {
+  color: #FFFDF7 !important;
+  text-shadow: 0 3px 12px rgba(10, 18, 48, 0.55);
+}
+#screen-app-root .app-panel-sub {
+  color: #CBD5E1 !important;
+}
+#screen-app-root .app-tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -6px 24px rgba(10, 18, 48, 0.25);
+}
+#screen-app-root .app-shell-main {
+  padding-bottom: 84px;
+}

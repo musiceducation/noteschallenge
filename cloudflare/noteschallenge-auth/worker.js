@@ -1676,28 +1676,39 @@ function cleanLiveChoices(raw) {
   return choices;
 }
 
+const VALID_LIVE_LIMITS = { 5000: 1, 10000: 1, 15000: 1, 20000: 1, 30000: 1, 60000: 1 };
+
+function cleanPointsScale(val) {
+  const n = Number(val);
+  if (n === 0 || n === 2) return n;
+  return 1;
+}
+
 export function normalizeLiveQuiz(body) {
   const src = plainObject(body);
   const title = cleanLiveText(src.title, 30);
-  const limitMs = Number(src.limitMs) === 10000 || Number(src.limitMs) === 30000 ? Number(src.limitMs) : 20000;
+  const limitMs = VALID_LIVE_LIMITS[Number(src.limitMs)] ? Number(src.limitMs) : 20000;
   const rawItems = Array.isArray(src.items) ? src.items.slice(0, 30) : [];
   if (!title || !rawItems.length) return { ok: false, error: 'bad_quiz' };
   const items = [];
   for (let i = 0; i < rawItems.length; i++) {
     const row = plainObject(rawItems[i]);
+    const pointsScale = cleanPointsScale(row.pointsScale);
     const isEcho = row.type === 'rhythm-echo' || (row.type === 'bank' && text(row.game) === 'rhythm-echo');
     if (isEcho) {
       const prompt = cleanLiveText(row.prompt || '先聽示範，再跟著節拍打出這段節奏！', 80);
       const render = cleanLiveRender('rhythm-echo', row.render || row);
       if (!prompt || !render) return { ok: false, error: 'bad_quiz' };
-      items.push({
+      const echoItem = {
         type: 'bank',
         game: 'rhythm-echo',
         prompt: prompt,
         choices: [],
         correctId: '',
         render: render
-      });
+      };
+      if (pointsScale !== 1) echoItem.pointsScale = pointsScale;
+      items.push(echoItem);
       continue;
     }
     const type = row.type === 'bank' ? 'bank' : (row.type === 'custom' ? 'custom' : '');
@@ -1708,6 +1719,9 @@ export function normalizeLiveQuiz(body) {
       return { ok: false, error: 'bad_quiz' };
     }
     const item = { type: type, prompt: prompt, choices: choices, correctId: correctId };
+    if (pointsScale !== 1) item.pointsScale = pointsScale;
+    if (VALID_LIVE_LIMITS[Number(row.limitMs)]) item.limitMs = Number(row.limitMs);
+    if (text(row.subtype) === 'tf' && choices.length === 2) item.subtype = 'tf';
     if (type === 'bank') {
       const game = text(row.game);
       if (!LIVE_GAMES[game]) return { ok: false, error: 'bad_quiz' };
@@ -1773,6 +1787,8 @@ export function blankLiveState(quiz, code, teacherSub, schoolId) {
     quizId: quiz.id,
     title: quiz.title,
     limitMs: quiz.limitMs,
+    currentLimitMs: quiz.limitMs,
+    roomLocked: false,
     phase: 'lobby',
     index: -1,
     questionStartedAt: 0,
@@ -1797,6 +1813,7 @@ export function joinLiveState(state, player, opts) {
     existing.signature = cleanLiveText(player.signature, 30);
     return { ok: true, reconnected: true };
   }
+  if (state.roomLocked) return { ok: false, error: 'locked' };
   const hasEcho = Array.isArray(state.items) && state.items.some((it) => isEchoItem(it));
   const allowSpectate = hasEcho || !!(opts && opts.allowSpectate === true);
   if (state.phase !== 'lobby' && !allowSpectate) {
@@ -1816,20 +1833,41 @@ export function joinLiveState(state, player, opts) {
     official: role === 'student' && !liveNameBlocked(name),
     score: 0,
     correctCount: 0,
+    streak: 0,
+    rankDelta: 0,
     spectatingUntilIndex: spectatingUntilIndex
   });
   return { ok: true, spectating: spectatingUntilIndex > state.index };
 }
 
+function rankMapForPlayers(players) {
+  const sorted = players.slice().sort((a, b) => num(b.score) - num(a.score) || num(b.correctCount) - num(a.correctCount) || text(a.name).localeCompare(text(b.name), 'zh-Hant'));
+  const map = new Map();
+  sorted.forEach((p, idx) => map.set(p.id, idx + 1));
+  return map;
+}
+
 function closeLiveQuestion(state, nowMs) {
   const bag = state.answers[String(state.index)] || {};
+  const prevRanks = state.index > 0 ? rankMapForPlayers(state.players) : null;
   state.players.forEach((player) => {
     const row = bag[player.id];
     if (row && row.applied !== true) {
       player.score = num(player.score) + num(row.points);
-      if (row.correct === true) player.correctCount = num(player.correctCount) + 1;
+      if (row.correct === true) {
+        player.correctCount = num(player.correctCount) + 1;
+        player.streak = num(player.streak) + 1;
+      } else {
+        player.streak = 0;
+      }
       row.applied = true;
+    } else if (!row && num(player.spectatingUntilIndex) <= state.index) {
+      player.streak = 0;
     }
+  });
+  const nextRanks = rankMapForPlayers(state.players);
+  state.players.forEach((player) => {
+    player.rankDelta = prevRanks ? ((prevRanks.get(player.id) || 0) - (nextRanks.get(player.id) || 0)) : 0;
   });
   state.phase = 'reveal';
   state.closedAt = nowMs;
@@ -1843,10 +1881,13 @@ function openLiveQuestion(state, index, nowMs) {
   if (isEchoItem(item)) {
     const tl = buildEchoTimeline(item, nowMs, false);
     state.echoTimeline = tl;
+    state.currentLimitMs = tl.tapEndsAt - nowMs;
     state.questionEndsAt = tl.tapEndsAt;
   } else {
+    const qLimit = (item && VALID_LIVE_LIMITS[Number(item.limitMs)]) ? Number(item.limitMs) : state.limitMs;
     state.echoTimeline = null;
-    state.questionEndsAt = nowMs + state.limitMs;
+    state.currentLimitMs = qLimit;
+    state.questionEndsAt = nowMs + qLimit;
   }
   if (!state.answers[String(index)]) state.answers[String(index)] = {};
 }
@@ -1871,14 +1912,16 @@ export function answerLiveState(state, playerId, choiceId, nowMs) {
   if (bag[playerId]) return { ok: true, locked: true };
   const choice = item.choices.find((row) => row.id === choiceId);
   if (!choice) return { ok: false, error: 'bad_choice' };
+  const qLimit = Number(state.currentLimitMs) || (VALID_LIVE_LIMITS[Number(item.limitMs)] ? Number(item.limitMs) : state.limitMs);
   const elapsed = Math.max(0, nowMs - state.questionStartedAt);
-  if (elapsed > state.limitMs) return { ok: false, error: 'closed' };
+  if (elapsed > qLimit) return { ok: false, error: 'closed' };
   const correct = choice.id === item.correctId;
+  const scale = cleanPointsScale(item.pointsScale);
   bag[playerId] = {
     choiceId: choice.id,
     elapsedMs: elapsed,
     correct: correct,
-    points: scoreLivePoints(correct, elapsed, state.limitMs),
+    points: scoreLivePoints(correct, elapsed, qLimit) * scale,
     applied: false
   };
   return { ok: true, locked: true };
@@ -1907,22 +1950,52 @@ export function tapLiveState(state, playerId, payload, nowMs) {
     onsets = src.tapTimestamps.map((ts) => Number(ts) - tl.tapStartAt);
   }
   const grade = gradeRhythmEcho(item.render, onsets);
+  const scale = cleanPointsScale(item.pointsScale);
+  const scaledPts = num(grade.points) * scale;
   bag[playerId] = {
     kind: 'rhythm-echo',
     submittedAt: nowMs,
     correct: grade.correct,
     verdict: grade.verdict,
-    points: grade.points,
+    points: scaledPts,
     echo: grade,
     applied: false
   };
   return { ok: true, locked: true, grade: grade };
 }
 
-export function advanceLiveState(state, nowMs, action) {
+export function advanceLiveState(state, nowMs, action, payload) {
   if (!state) return { ok: false, error: 'closed' };
   const was = state.phase;
   const item = state.index >= 0 ? state.items[state.index] : null;
+  if (action === 'toggle-lock') {
+    state.roomLocked = !state.roomLocked;
+    return { ok: true, action: action };
+  }
+  if (action === 'kick' && was === 'lobby') {
+    const targetName = cleanLiveText(payload && payload.targetName, 20);
+    if (targetName) {
+      const idx = state.players.findIndex((p) => p.name === targetName);
+      if (idx >= 0) state.players.splice(idx, 1);
+    }
+    return { ok: true, action: action };
+  }
+  if (action === 'play-again' && was === 'done') {
+    state.phase = 'lobby';
+    state.index = -1;
+    state.questionStartedAt = 0;
+    state.questionEndsAt = 0;
+    state.echoTimeline = null;
+    state.answers = {};
+    state.players.forEach((p) => {
+      p.score = 0;
+      p.correctCount = 0;
+      p.streak = 0;
+      p.rankDelta = 0;
+      p.spectatingUntilIndex = -1;
+    });
+    return { ok: true, action: action };
+  }
   if (was === 'question' && isEchoItem(item) && (action === 'replay-demo' || action === 'start-tap')) {
     const skipDemo = action === 'start-tap';
     const tl = buildEchoTimeline(item, nowMs, skipDemo);
@@ -1984,9 +2057,38 @@ function publicLivePlayer(player, viewerId, bag, state, isHostView, showAnswer) 
     signature: text(player.signature).slice(0, 30),
     score: displayScore,
     correctCount: displayCorrect,
+    streak: num(player.streak),
+    rankDelta: showAnswer ? num(player.rankDelta) : 0,
     roundStatus: roundStatus,
     spectating: isSpec,
     you: player.id === viewerId
+  };
+}
+
+function buildLiveSummary(state) {
+  const items = Array.isArray(state.items) ? state.items : [];
+  let sumAnswered = 0;
+  let sumCorrect = 0;
+  const questions = items.map((it, idx) => {
+    const bag = state.answers[String(idx)] || {};
+    const rows = Object.values(bag);
+    const totalAns = rows.length;
+    const correctAns = rows.filter((r) => r && r.correct === true).length;
+    sumAnswered += totalAns;
+    sumCorrect += correctAns;
+    return {
+      index: idx,
+      prompt: text(it.prompt).slice(0, 80),
+      game: text(it.game || it.type),
+      answered: totalAns,
+      correct: correctAns,
+      accuracy: totalAns > 0 ? Math.round((correctAns / totalAns) * 100) : 0
+    };
+  });
+  return {
+    avgAccuracy: sumAnswered > 0 ? Math.round((sumCorrect / sumAnswered) * 100) : 0,
+    totalSubmissions: sumAnswered,
+    questions: questions
   };
 }
 
@@ -2035,8 +2137,9 @@ export function publicLiveState(state, viewerId, nowMs, opts) {
     code: state.code,
     title: state.title,
     phase: state.phase,
+    roomLocked: !!state.roomLocked,
     serverNow: nowMs,
-    limitMs: state.limitMs,
+    limitMs: Number(state.currentLimitMs) || state.limitMs,
     index: state.index,
     total: state.items.length,
     questionStartedAt: state.phase === 'question' ? state.questionStartedAt : 0,
@@ -2047,10 +2150,15 @@ export function publicLiveState(state, viewerId, nowMs, opts) {
       prompt: item.prompt,
       game: item.game || '',
       type: item.type,
+      subtype: item.subtype || '',
+      pointsScale: cleanPointsScale(item.pointsScale),
       render: item.render || null,
       choices: (item.choices || []).map((choice) => {
         const row = { id: choice.id, label: choice.label };
-        if (showAnswer) row.correct = choice.id === item.correctId;
+        if (showAnswer) {
+          row.correct = choice.id === item.correctId;
+          row.count = Object.values(bag).filter((ans) => ans && ans.choiceId === choice.id).length;
+        }
         return row;
       })
     } : null,
@@ -2060,7 +2168,8 @@ export function publicLiveState(state, viewerId, nowMs, opts) {
     yourEcho: yourEcho,
     yourPoints: showAnswer && mine ? num(mine.points) : 0,
     spectating: spectating,
-    locked: !!(mine)
+    locked: !!(mine),
+    summary: state.phase === 'done' ? buildLiveSummary(state) : null
   };
 }
 
@@ -2213,6 +2322,37 @@ async function handleLiveQuiz(request, env, path, cors) {
       ).bind(id, actor.schoolId, actor.sub, quiz.quiz.title, quiz.quiz.limitMs, packed, nowIso).run();
       return jsonResponse({ ok: true, quiz: { id: id, title: quiz.quiz.title, limitMs: quiz.quiz.limitMs, items: quiz.quiz.items } }, 200, cors);
     }
+    const quizItemMatch = /^\/live\/quizzes\/([A-Za-z0-9_-]{2,64})$/.exec(path);
+    if (quizItemMatch) {
+      if (!actor.teacher) return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
+      const qid = quizItemMatch[1];
+      const existing = await env.DB.prepare('SELECT id, school_id, teacher_sub, title, limit_ms, items FROM live_quizzes WHERE id = ?').bind(qid).first();
+      if (!existing || text(existing.school_id) !== actor.schoolId || text(existing.teacher_sub) !== actor.sub) {
+        return jsonResponse({ ok: false, error: 'not_found' }, 404, cors);
+      }
+      if (request.method === 'GET') {
+        let parsedItems = [];
+        try { parsedItems = JSON.parse(existing.items); } catch (e) { parsedItems = []; }
+        return jsonResponse({ ok: true, quiz: { id: existing.id, title: existing.title, limitMs: Number(existing.limit_ms) || 20000, items: parsedItems } }, 200, cors);
+      }
+      if (request.method === 'PUT') {
+        let body = {};
+        try { body = await readJson(request); } catch (e) {
+          return jsonResponse({ ok: false, error: 'invalid json' }, 400, cors);
+        }
+        const quiz = normalizeLiveQuiz(body);
+        if (!quiz.ok) return jsonResponse({ ok: false, error: quiz.error }, 400, cors);
+        const packed = JSON.stringify(quiz.quiz.items);
+        if (packed.length > 100000) return jsonResponse({ ok: false, error: 'bad_quiz' }, 413, cors);
+        await env.DB.prepare('UPDATE live_quizzes SET title = ?, limit_ms = ?, items = ?, updated_at = ? WHERE id = ? AND school_id = ? AND teacher_sub = ?')
+          .bind(quiz.quiz.title, quiz.quiz.limitMs, packed, nowIso, qid, actor.schoolId, actor.sub).run();
+        return jsonResponse({ ok: true, quiz: { id: qid, title: quiz.quiz.title, limitMs: quiz.quiz.limitMs, items: quiz.quiz.items } }, 200, cors);
+      }
+      if (request.method === 'DELETE') {
+        await env.DB.prepare('DELETE FROM live_quizzes WHERE id = ? AND school_id = ? AND teacher_sub = ?').bind(qid, actor.schoolId, actor.sub).run();
+        return jsonResponse({ ok: true, deleted: qid }, 200, cors);
+      }
+    }
     if (path === '/live/rooms' && request.method === 'POST') {
       if (!actor.teacher) return jsonResponse({ ok: false, error: 'forbidden' }, 403, cors);
       let body = {};
@@ -2323,12 +2463,13 @@ async function handleLiveQuiz(request, env, path, cors) {
     if (request.method === 'POST' && action === 'advance') {
       let body = {};
       try { body = await readJson(request); } catch (e) { body = {}; }
-      const subAction = text(plainObject(body).action);
+      const safeBody = plainObject(body);
+      const subAction = text(safeBody.action);
       const outcome = await mutateLiveRoom(env.DB, code, nowIso, (state) => {
         if (text(state.schoolId) !== actor.schoolId) return { ok: false, error: 'not_found', status: 404, write: false };
         const isHost = actor.teacher === true && actor.sub === state.teacherSub;
         if (!isHost) return { ok: false, error: 'forbidden', status: 403, write: false };
-        const result = advanceLiveState(state, nowMs, subAction);
+        const result = advanceLiveState(state, nowMs, subAction, safeBody);
         if (!result.ok) return { ok: false, error: result.error, status: 409, write: false };
         return { ok: true, finished: !!result.finished, write: true };
       });

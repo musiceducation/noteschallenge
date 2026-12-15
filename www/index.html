@@ -10,11 +10,12 @@
     <meta name="apple-mobile-web-app-title" content="互動音樂學習站">
     <meta name="format-detection" content="telephone=no">
     <title>互動音樂學習站</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2346178f'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-size='38' fill='%23fde047'%3E%E2%99%AB%3C/text%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&family=Nunito:wght@400;600;700;800;900&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=26">
-    <link rel="stylesheet" href="live-quiz.css?v=2">
+    <link rel="stylesheet" href="live-quiz.css?v=3">
     <script>
     (function () {
         try {
@@ -204,6 +205,38 @@
                         </span>
                         <span class="app-game-row-chevron" aria-hidden="true">›</span>
                     </button>
+                    <button type="button" class="app-game-row app-game-row--live" data-launch="enterLiveQuiz" role="listitem">
+                        <span class="app-game-row-icon" aria-hidden="true"><img src="img/ui/hub-scene-live.webp" alt="" width="40" height="40"></span>
+                        <span class="app-game-row-text">
+                            <span class="app-game-row-name">⚡ 課堂搶答</span><span class="app-domain-chip">LIVE</span>
+                            <span class="app-game-row-desc">全班同步搶答 · 節奏跟打</span>
+                        </span>
+                        <span class="app-game-row-chevron" aria-hidden="true">›</span>
+                    </button>
+                    <button type="button" class="app-game-row app-game-row--composers" data-launch="enterComposers" role="listitem">
+                        <span class="app-game-row-icon" aria-hidden="true"><img src="img/ui/hub-scene-composers.webp" alt="" width="40" height="40"></span>
+                        <span class="app-game-row-text">
+                            <span class="app-game-row-name">西方音樂家</span><span class="app-domain-chip">B-4</span>
+                            <span class="app-game-row-desc">圖鑑試聽 · 偵探 · 時間軸</span>
+                        </span>
+                        <span class="app-game-row-chevron" aria-hidden="true">›</span>
+                    </button>
+                    <button type="button" class="app-game-row app-game-row--construct" data-launch="enterNoteConstruct" role="listitem">
+                        <span class="app-game-row-icon" aria-hidden="true"><img src="img/ui/hub-scene-construct.webp" alt="" width="40" height="40"></span>
+                        <span class="app-game-row-text">
+                            <span class="app-game-row-name">五線譜寫音</span><span class="app-domain-chip">C-1</span>
+                            <span class="app-game-row-desc">點五線譜寫出指定音</span>
+                        </span>
+                        <span class="app-game-row-chevron" aria-hidden="true">›</span>
+                    </button>
+                    <button type="button" class="app-game-row app-game-row--interval" data-launch="enterStaffInterval" role="listitem">
+                        <span class="app-game-row-icon" aria-hidden="true"><img src="img/ui/hub-scene-interval.webp" alt="" width="40" height="40"></span>
+                        <span class="app-game-row-text">
+                            <span class="app-game-row-name">看譜音程</span><span class="app-domain-chip">C-1</span>
+                            <span class="app-game-row-desc">五線譜雙音 · 度數與性質</span>
+                        </span>
+                        <span class="app-game-row-chevron" aria-hidden="true">›</span>
+                    </button>
                 </div>
             </section>
 
@@ -328,10 +361,12 @@
 
         <div class="hub-topic-filter" id="hubTopicFilter" role="tablist" aria-label="學習領域篩選">
             <button type="button" class="hub-filter-pill is-active" role="tab" aria-selected="true" data-hub-filter="all">全部</button>
+            <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="live">⚡ 課堂搶答</button>
             <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="pitch">音高讀譜</button>
             <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="skill">節奏・術語・樂器</button>
             <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="listen">聽力・鑑賞</button>
             <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="studio">創作</button>
+            <button type="button" class="hub-filter-pill" role="tab" aria-selected="false" data-hub-filter="3d">🎮 3D 樂園</button>
         </div>
         <div class="hub-games-grid">
             <div class="hub-game-card hub-game1 hub-topic-pitch" id="enterGame1" role="button" tabindex="0" aria-label="音名識辨：練習模式、1分鐘挑戰、零失誤挑戰、看圖學習。基本學力 C-1。按一下開始。">
@@ -2048,7 +2083,7 @@
     <script src="teacher-suite.js?v=1" defer></script>
     <script src="theory-drill.js?v=1" defer></script>
     <script src="classroom.js?v=2" defer></script>
-    <script src="live-quiz.js?v=2" defer></script>
+    <script src="live-quiz.js?v=3" defer></script>
     <script src="bootstrap-instruments.js?v=22" data-app-bootstrap defer></script>
     <audio id="bgMusic" src="tastic-groove.mp3" loop preload="none"></audio>
 </body>

@@ -1747,6 +1747,10 @@
     // ==========================================
     // 介面切換系統
     // ==========================================
+    let _fromPopstate = false;
+    let _hubUpdateLockFn = () => {};
+    let _hubRequireLoginFn = () => true;
+
     function switchScreen(screenId) {
         const webAuth = window.WebGoogleAuth;
         if (webAuth && webAuth.required && !webAuth.signedIn && screenId !== 'screen-hub') return;
@@ -1756,6 +1760,12 @@
         const current = [...dom.screens].find(s => s.classList.contains('active'));
         const prevScreenId = current?.id;
         const next = dom.screenMap.get(screenId);
+        if (!_fromPopstate && prevScreenId && screenId !== prevScreenId) {
+            const isRoot = (screenId === 'screen-hub' || screenId === 'screen-app-root');
+            if (!isRoot) {
+                try { history.pushState({ ncScreen: screenId }, ''); } catch (e) {}
+            }
+        }
 
         // Cleanup active games when navigating away from game screens
         if (current && current !== next) {
@@ -5312,6 +5322,8 @@
                         else if (key === 'skill') show = card.classList.contains('hub-topic-skill');
                         else if (key === 'listen') show = card.classList.contains('hub-topic-listen') || card.classList.contains('hub-topic-appreciate');
                         else if (key === 'studio') show = card.classList.contains('hub-game-studio');
+                        else if (key === 'live') show = card.classList.contains('hub-live-quiz');
+                        else if (key === '3d') show = card.classList.contains('hub-shiba-3d') || card.classList.contains('hub-rhythm-3d') || card.classList.contains('hub-chord-3d') || card.classList.contains('hub-world-3d');
                         card.classList.toggle('is-filtered-out', !show);
                     });
                 });
@@ -5342,6 +5354,21 @@
         try { initTutorial(); } catch(e) { console.error('initTutorial error:', e); }
         try { initHub(); } catch(e) { console.error('initHub error:', e); }
         try { initAppShell(); } catch(e) { console.error('initAppShell error:', e); }
+        window.addEventListener('popstate', () => {
+            const active = document.querySelector('.screen.active');
+            if (active && active.id !== 'screen-hub' && active.id !== 'screen-app-root') {
+                _fromPopstate = true;
+                try {
+                    if (active.id === 'screen-live' && window.LiveQuiz && window.LiveQuiz.leave) {
+                        window.LiveQuiz.leave();
+                    } else {
+                        switchScreen('screen-hub');
+                    }
+                } finally {
+                    _fromPopstate = false;
+                }
+            }
+        });
         try { resumeRhythmReturn(); } catch(e) { console.error('rhythm return error:', e); }
         try { initLightbox(); } catch(e) { console.error('initLightbox error:', e); }
         // Prefetch ranks so opening 排行榜 feels instant
@@ -5893,6 +5920,8 @@
                 } catch (e) {}
             }
         }
+        _hubUpdateLockFn = updateHubLockState;
+        _hubRequireLoginFn = requireHubLogin;
 
         const hubQuickGuestBtn = document.getElementById('hubQuickGuestBtn');
         if (hubQuickGuestBtn && isAppShell()) {
@@ -6645,7 +6674,7 @@
         });
 
         document.getElementById('appHomeProfileBtn')?.addEventListener('click', () => {
-            if (!requireHubLogin()) return;
+            if (!_hubRequireLoginFn()) return;
             renderProfileScreen(state.currentUser);
             switchScreen('screen-profile');
         });
@@ -6656,12 +6685,12 @@
                 try { localStorage.setItem('appPlayerName', u.displayName); } catch (e) {}
             }
             refreshAppHomeProfile();
-            updateHubLockState();
+            _hubUpdateLockFn();
         });
 
         setAppTab('games');
         refreshAppHomeProfile();
-        updateHubLockState();
+        _hubUpdateLockFn();
 
         try {
             if (window.AppThreeBg && typeof window.AppThreeBg.setActive === 'function') {

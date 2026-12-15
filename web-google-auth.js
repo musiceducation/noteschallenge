@@ -223,6 +223,19 @@
     return String(binding.grade) + '|' + String(binding.class) + '|' + String(binding.name);
   }
 
+  function maybeRedirectReturnTo() {
+    try {
+      var ret = new URLSearchParams(location.search).get('returnTo') || '';
+      if (!ret) return false;
+      // Only allow safe relative page paths (e.g. world-3d.html?room=ABC123)
+      if (/^[a-zA-Z0-9_-]+\.html(\?[^\s]*)?$/.test(ret)) {
+        location.replace(ret);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function adopt(data, token) {
     state.token = token || state.token;
     state.user = data.user || null;
@@ -232,6 +245,7 @@
     if (state.token) {
       try { localStorage.setItem(SESSION_KEY, state.token); } catch (e) {}
     }
+    if (maybeRedirectReturnTo()) return;
     hideGate();
     setError('');
     notifySession();
@@ -463,7 +477,9 @@
     try { testerFlag = sessionStorage.getItem(TESTER_FLAG) || ''; } catch (e) {}
     var token = '';
     try { token = localStorage.getItem(SESSION_KEY) || ''; } catch (e) {}
-    if (testerFlag === '1' && !token) {
+    var demoParam = false;
+    try { demoParam = new URLSearchParams(location.search).get('demo') === '1'; } catch (e) {}
+    if ((testerFlag === '1' || demoParam) && !token) {
       state.ready = true;
       enterTester();
       return;
@@ -545,6 +561,7 @@
         }));
       } catch (e) {}
     }
+    if (maybeRedirectReturnTo()) return true;
     hideGate();
     setError('');
     notifySession();
