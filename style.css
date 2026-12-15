@@ -9575,6 +9575,19 @@ h1, h2, h3,
 .tut-steps li { background: #031422; color: var(--sg-ink); }
 .music-panel { color: var(--sg-ink); }
 
+@media (min-width: 481px) and (min-height: 821px) and (max-height: 960px) {
+    #webGoogleAuthOverlay,
+    #socialAuthOverlay.social-auth-overlay,
+    .social-auth-overlay { padding-top: 8px; padding-bottom: 8px; }
+    .social-auth-card { padding: 10px 18px 8px; }
+    .social-auth-logo img { width: 56px; height: 56px; margin-bottom: 2px; }
+    .social-auth-title { margin-bottom: 2px; }
+    .social-auth-sub { margin-bottom: 8px; }
+    .web-tester-note { margin-top: 4px; }
+    .web-code-join { gap: 6px; margin-top: 6px; }
+    .web-tester-btn,
+    #webCodeJoinForm button[type="submit"] { min-height: 44px; margin-top: 4px; }
+}
 @media (max-height: 820px) {
     .social-auth-card { padding: 8px 14px 8px; }
     .social-auth-logo img { width: 48px; height: 48px; margin-bottom: 0; }
@@ -9585,8 +9598,41 @@ h1, h2, h3,
     .web-code-join input { padding: 6px 8px; }
     .web-tester-btn, #webCodeJoinForm button[type="submit"] { min-height: 42px; margin-top: 6px; font-size: 18px; }
 }
+@media (max-width: 480px) {
+    /* Phone login must show 用短碼加入 and the footer links in the first viewport. */
+    #webGoogleAuthOverlay,
+    #socialAuthOverlay.social-auth-overlay,
+    .social-auth-overlay {
+        align-items: flex-start;
+        padding: 8px 10px;
+        overflow: auto;
+    }
+    .social-auth-card {
+        max-height: none;
+        overflow: visible;
+        margin: 0 auto;
+        padding: 8px 12px 10px;
+    }
+    .social-auth-logo { margin-bottom: 0; }
+    .social-auth-logo img { width: 40px; height: 40px; margin-bottom: 2px; }
+    .social-auth-title { font-size: 1.02rem; line-height: 1.25; margin: 0 0 2px; }
+    .social-auth-sub,
+    .web-tester-note { font-size: 0.72rem; line-height: 1.28; margin: 2px 0 0; }
+    .social-auth-sub { margin-bottom: 6px; }
+    .web-google-btn-host { min-height: 0; }
+    .web-tester-btn,
+    #webCodeJoinForm button[type="submit"],
+    .social-auth-card .social-auth-btn {
+        min-height: 40px;
+        margin-top: 6px;
+        padding: 6px 14px;
+        font-size: 16px;
+    }
+    .web-code-join { gap: 3px; margin-top: 6px; }
+    .web-code-join label { font-size: 0.78rem; gap: 1px; }
+    .web-code-join input { padding: 5px 8px; }
+}
 @media (max-width: 420px) {
-    .social-auth-card { padding: 14px 12px 12px; }
     #screen-hub .lobby-actions { gap: 4px; }
     #screen-hub .lobby-actions .hub-profile-corner-btn,
     #screen-hub .lobby-actions #hubSignOutBtn { padding: 0 8px; font-size: 0.78rem; }
