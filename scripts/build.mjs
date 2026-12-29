@@ -44,6 +44,11 @@ console.log("ok", "www synced from root");
 
 for (const f of [
   "script.js",
+  "ui-motion.js",
+  "vendor/bezier-easing.js",
+  "vendor/motion.js",
+  "vendor/number-flow.js",
+  "vendor/dnd-kit.js",
   "bootstrap-instruments.js",
   "chord-keyboard.js",
   "profile-store.js",
@@ -100,7 +105,7 @@ for (const f of [
 ]) checkJs(f);
 for (const f of ["data/instrument-bank.json", "data/instrument-structure.json"]) checkJson(f);
 
-for (const f of ["index.html", "style.css", "landing.html", "www/landing.html", "terms.html", "www/terms.html", "privacy.html", "www/privacy.html", "PRIVACY.md"]) {
+for (const f of ["index.html", "style.css", "ui-motion.css", "ui-motion.js", "vendor/bezier-easing.js", "vendor/motion.js", "vendor/number-flow.js", "vendor/dnd-kit.js", "landing.html", "www/landing.html", "terms.html", "www/terms.html", "privacy.html", "www/privacy.html", "PRIVACY.md"]) {
   if (!fs.existsSync(path.join(root, f))) fail(`missing ${f}`);
   console.log("ok", f);
 }
@@ -115,6 +120,8 @@ console.log("ok", "rhythm/index.html");
 for (const f of [
   "index.html",
   "style.css",
+  "ui-motion.css",
+  "ui-motion.js",
   "script.js",
   "bootstrap-instruments.js",
   "chord-keyboard.js",

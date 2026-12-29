@@ -741,6 +741,7 @@
         '</div>' +
         '<div class="composer-stage">' +
           '<div class="composer-timeline-slots">' +
+            '<div class="composer-timeline-slot-list">' +
             [0, 1, 2].map(function (slotIdx) {
               var cid = tlState.picked[slotIdx];
               var c = cid ? COMPOSER_MAP[cid] : null;
@@ -748,7 +749,8 @@
                 '<span class="composer-slot-num">' + (slotIdx + 1) + '</span>' +
                 '<span>' + (c ? esc(c.name) : '未選') + '</span>' +
               '</button>';
-            }).join('<span class="composer-arrow" aria-hidden="true">→</span>') +
+            }).join('') +
+            '</div>' +
           '</div>' +
           '<div class="composer-timeline-cards">' +
             q.cards.map(function (c) {
@@ -767,6 +769,44 @@
 
       var sub = doc.getElementById('composerTlSubmit');
       if (sub) sub.onclick = submitTimeline;
+      bindTimelineDrag();
+    }
+
+    function bindTimelineDrag() {
+      if (!window.NotesMotion || typeof window.NotesMotion.bindTimelineSort !== 'function') return;
+      window.NotesMotion.bindTimelineSort(rootEl, applyTimelineDragOrder);
+    }
+
+    function applyTimelineDragOrder(ids) {
+      if (!tlState || tlState.locked) return;
+      var unique = ids.filter(function (id, idx) { return id && ids.indexOf(id) === idx; });
+      if (unique.length !== tlState.picked.length) return;
+      tlState.picked = unique;
+      function renumberFilledSlots() {
+        var slots = rootEl.querySelectorAll('.composer-timeline-slot-list .composer-slot.is-filled');
+        if (slots.length !== unique.length) return false;
+        slots.forEach(function (slot, slotIdx) {
+          var num = slot.querySelector('.composer-slot-num');
+          if (num) num.textContent = String(slotIdx + 1);
+        });
+        return true;
+      }
+      function finish() {
+        renumberFilledSlots();
+        bindTimelineDrag();
+      }
+      if (renumberFilledSlots()) {
+        bindTimelineDrag();
+        return;
+      }
+      var tries = 0;
+      (function retry() {
+        if (renumberFilledSlots() || ++tries > 12) {
+          finish();
+          return;
+        }
+        requestAnimationFrame(retry);
+      })();
     }
 
     function submitTimeline() {
@@ -922,6 +962,10 @@
       }
       var tlUnpick = ev.target.closest('[data-tl-unpick]');
       if (tlUnpick && tlState && !tlState.locked) {
+        if (tlUnpick.getAttribute('data-dragged') === '1') {
+          tlUnpick.removeAttribute('data-dragged');
+          return;
+        }
         var uid = tlUnpick.getAttribute('data-tl-unpick');
         if (uid) {
           tlState.picked = tlState.picked.filter(function (x) { return x !== uid; });
