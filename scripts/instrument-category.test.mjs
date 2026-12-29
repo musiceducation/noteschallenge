@@ -367,12 +367,12 @@ for (const file of ['index.html', 'www/index.html']) {
   assert.match(html, /id="g4ChineseTenBtn"/);
   assert.match(html, /id="g4ScopeNote"/);
   assert.match(html, /合成示範音色，不是現場錄音/);
-  assert.match(html, /style\.css\?v=26/);
+  assert.match(html, /style\.css\?v=29/);
   assert.doesNotMatch(html, /style\.css\?v=25/);
   assert.doesNotMatch(html, /style\.css\?v=23/);
   assert.doesNotMatch(html, /style\.css\?v=21/);
   assert.doesNotMatch(html, /style\.css\?v=20/);
-  assert.match(html, /bootstrap-instruments\.js\?v=22/);
+  assert.match(html, /bootstrap-instruments\.js\?v=24/);
   assert.doesNotMatch(html, /bootstrap-instruments\.js\?v=20/);
   assert.doesNotMatch(html, /bootstrap-instruments\.js\?v=18/);
   assert.doesNotMatch(html, /bootstrap-instruments\.js\?v=17/);
@@ -401,7 +401,7 @@ for (const file of ['style.css', 'www/style.css']) {
 
 for (const file of ['bootstrap-instruments.js', 'www/bootstrap-instruments.js']) {
   const js = fs.readFileSync(path.join(root, file), 'utf8');
-  assert.match(js, /script\.js\?v=34/);
+  assert.match(js, /script\.js\?v=36/);
   assert.equal(js.includes('script.js?v=32'), false);
   assert.equal(js.includes('script.js?v=30'), false);
   assert.equal(js.includes('script.js?v=29'), false);

@@ -56,7 +56,7 @@ for (const file of ['index.html', 'www/index.html']) {
   const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   assert.match(html, /id="enterTheoryDrill"/);
   assert.match(html, /id="screen-theory-drill"/);
-  assert.match(html, /theory-drill\.js\?v=1/);
+  assert.match(html, /theory-drill\.js\?v=2/);
 }
 assert.equal(
   fs.readFileSync(new URL('../theory-drill.js', import.meta.url), 'utf8'),

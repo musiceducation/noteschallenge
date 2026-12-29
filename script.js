@@ -747,7 +747,8 @@
     const PROFILE_GAME_LABELS = {
         game1: '音名識辨', keysig: '調號辨別', solfege: '唱名辨別', chord: '和弦練習', game2: '節奏識辨', game3: '術語識辨', game4: '樂器識辨',
         listening: '聽力', 'aural-interval': '音程聽辨', 'aural-rhythm': '節奏聽寫', 'aural-quality': '和弦色彩',
-        'appreciate-form': '曲式聽辨', 'appreciate-genre': '歌曲體裁', 'appreciate-traits': '音樂特點'
+        'appreciate-form': '曲式聽辨', 'appreciate-genre': '歌曲體裁', 'appreciate-traits': '音樂特點',
+        shiba3d: '柴犬滑行 3D', rhythm3d: '節奏衝浪 3D', chord3d: '立體琴鍵島 3D'
     };
 
     let _profilePlayStartedAt = 0;
@@ -1181,9 +1182,13 @@
             } else {
                 recentEl.innerHTML = recent.map(h => {
                     const label = PROFILE_GAME_LABELS[h.game] || h.game || '遊戲';
+                    const rawDate = String(h.date || h.at || '');
+                    const shownDate = /^\d{4}-\d{2}-\d{2}T/.test(rawDate) && !Number.isNaN(new Date(rawDate).getTime())
+                        ? new Date(rawDate).toLocaleString('zh-TW')
+                        : rawDate;
                     return `<div class="profile-recent-row">
                         <div class="prr-game">${_escHtml(label)}</div>
-                        <div class="prr-meta">${_escHtml(h.date || '')}</div>
+                        <div class="prr-meta">${_escHtml(shownDate)}</div>
                         <div class="prr-score">${_escHtml(h.score)} 分</div>
                         <div class="prr-acc">${_escHtml(h.accuracy)}%</div>
                     </div>`;
@@ -3208,7 +3213,7 @@
             const clefStart = noteModeUsesClef() ? `（${noteClefLabel()}）` : '';
             if (state.currentMode === 'noMiss') state.noMissPlayedClef = noteClefChoice();
             const began = state.currentMode === 'noMiss' ? '挑戰開始' : '練習開始';
-            dom.messageBox.textContent = `🎵 ${state.modeConfig.name}${clefStart} — ${began}。`; 
+            dom.messageBox.textContent = `🎵 ${state.modeConfig.name}${clefStart}，${began}。`; 
             dom.messageBox.className = 'message-box'; 
             nextQuestion();
             if (state.timeLeft !== Infinity) {
@@ -3394,7 +3399,7 @@
             dom.timeProgress.style.width = '100%';
             dom.timeProgress.style.transition = 'none';
             updateScoreboard();
-            dom.messageBox.textContent = `🎼 ${state.modeConfig.name} — 練習開始。`;
+            dom.messageBox.textContent = `🎼 ${state.modeConfig.name}，練習開始。`;
             dom.messageBox.className = 'message-box';
             nextKeysigQuestion();
             if (state.timeLeft !== Infinity) {
@@ -3705,7 +3710,7 @@
             dom.timeProgress.style.width = '100%';
             dom.timeProgress.style.transition = 'none';
             updateScoreboard();
-            dom.messageBox.textContent = `🎤 ${state.modeConfig.name} — 練習開始。`;
+            dom.messageBox.textContent = `🎤 ${state.modeConfig.name}，練習開始。`;
             dom.messageBox.className = 'message-box';
             nextSolfegeQuestion();
             if (state.timeLeft !== Infinity) {
@@ -6607,7 +6612,7 @@
         const p = loadProfile(user);
         const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
         set('appHomeName', user.name);
-        set('appHomeMeta', '本地進度會自動保存');
+        set('appHomeMeta', '');
         set('appHomeLevel', String(p.level || 1));
         set('appHomeExp', String(p.exp || 0));
         const bests = p.gameBests || {};
@@ -11459,7 +11464,7 @@
 
         const modeLabel = isChallenge ? '⏱️ 限時挑戰 (60秒)' : '📝 練習模式';
         const diffEmoji = (window.AbrsmRhythmTerms && AbrsmRhythmTerms.LABELS[difficulty]) || ((DIFFICULTY_CONFIG[difficulty] || {}).emoji || '');
-        document.getElementById('g3User').textContent = `👋 ${user.name} 同學 — 術語識辨 ${modeLabel} ${diffEmoji}`;
+        document.getElementById('g3User').textContent = `👋 ${user.name} 同學 · 術語識辨 ${modeLabel} ${diffEmoji}`;
         document.getElementById('g3EndBtn').onclick = () => endGame3();
         document.getElementById('g3BackBtn').onclick = () => { if (g3TimerHandle) clearInterval(g3TimerHandle); switchScreen('screen-hub'); };
         switchScreen('screen-game3');
