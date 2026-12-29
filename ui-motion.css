@@ -1,0 +1,120 @@
+/* Motion polish for existing Notes Challenge screens. Product colors and art stay. */
+
+:root {
+    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-springy: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+number-flow {
+    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.liquid-glass {
+    isolation: isolate;
+    background: rgba(255, 248, 238, 0.82) !important;
+    border-color: rgba(255, 255, 255, 0.55) !important;
+    box-shadow:
+        0 10px 28px rgba(18, 36, 79, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.78),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    overflow: hidden;
+}
+.liquid-glass-refract,
+.liquid-glass-shine {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: 0;
+}
+.liquid-glass-refract {
+    backdrop-filter: url(#notesLiquidGlass) blur(2px);
+    -webkit-backdrop-filter: url(#notesLiquidGlass) blur(2px);
+    opacity: 0.28;
+}
+.liquid-glass-shine {
+    background:
+        radial-gradient(120px 80px at var(--glass-x, 30%) var(--glass-y, 20%), rgba(255, 255, 255, 0.55), transparent 70%),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.28), transparent 42%, rgba(255, 255, 255, 0.08));
+    mix-blend-mode: screen;
+    opacity: 0.9;
+}
+.liquid-glass > *:not(.liquid-glass-refract):not(.liquid-glass-shine) {
+    position: relative;
+    z-index: 1;
+}
+.lobby-head.liquid-glass,
+.app-tab-bar.liquid-glass {
+    position: relative;
+}
+.music-panel.liquid-glass {
+    position: fixed;
+    background: rgba(255, 255, 255, 0.9) !important;
+}
+.app-tab-bar.liquid-glass {
+    background: rgba(255, 255, 255, 0.72) !important;
+}
+
+.hub-title-split {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.02em;
+}
+.hub-title-split .hub-title-char {
+    display: inline-block;
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(8px);
+    animation: hubTitleIn 0.55s var(--ease-out-soft) forwards;
+    animation-delay: calc(var(--i, 0) * 35ms);
+}
+@keyframes hubTitleIn {
+    to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+.btn-start.magic-shimmer {
+    overflow: hidden;
+}
+.btn-start.magic-shimmer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.55) 48%, transparent 72%);
+    transform: translateX(-120%);
+    animation: magicShine 2.8s var(--ease-out-soft) infinite;
+    pointer-events: none;
+}
+@keyframes magicShine {
+    0%, 55% { transform: translateX(-120%); }
+    80%, 100% { transform: translateX(120%); }
+}
+
+.studio-demo-toggle .studio-demo-toggle-knob {
+    transition: none;
+}
+
+.composer-slot.is-filled.is-sortable {
+    cursor: grab;
+    touch-action: none;
+}
+.composer-slot.is-dragging {
+    cursor: grabbing;
+    opacity: 0.88;
+    box-shadow: 0 10px 24px rgba(18, 36, 79, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hub-title-split .hub-title-char,
+    .btn-start.magic-shimmer::before {
+        animation: none !important;
+        opacity: 1;
+        filter: none;
+        transform: none;
+    }
+    .liquid-glass-refract { display: none; }
+}

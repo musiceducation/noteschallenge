@@ -50,7 +50,7 @@ for (const file of ['index.html', 'www/index.html']) {
   const html = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   assert.match(html, /id="enterComposers"/);
   assert.match(html, /id="screen-composers"/);
-  assert.match(html, /composer-game\.js\?v=2/);
+  assert.match(html, /composer-game\.js\?v=5/);
   assert.match(html, /hub-scene-composers\.webp\?v=1/);
   assert.match(html, /composer-mode-atlas\.webp\?v=1/);
   assert.match(html, /composer-mode-detective\.webp\?v=1/);

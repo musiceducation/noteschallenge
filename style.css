@@ -8957,6 +8957,18 @@ body:has(#screen-chord-card.screen.active) {
 .composer-feedback { min-height: 1.4em; font-weight: 800; color: var(--ds-on-surface); margin: 0; }
 .composer-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .composer-timeline-slots { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.composer-timeline-slot-list { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 22px; }
+.composer-timeline-slot-list .composer-slot { position: relative; }
+.composer-timeline-slot-list .composer-slot:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    right: -18px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-weight: 900;
+    color: var(--ds-on-surface-variant);
+    pointer-events: none;
+}
 .composer-slot {
     min-width: 110px; min-height: 48px; padding: 8px 14px; border-radius: 14px;
     border: 2px dashed rgba(125, 82, 94, 0.35); background: var(--ds-surface);
