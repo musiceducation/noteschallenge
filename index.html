@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&family=Nunito:wght@400;600;700;800;900&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=26">
+    <link rel="stylesheet" href="style.css?v=29">
     <link rel="stylesheet" href="live-quiz.css?v=2">
     <script>
     (function () {
@@ -55,7 +55,7 @@
         <div class="social-auth-card">
             <div class="social-auth-logo"><img src="img/ui/ui-profile.webp" alt=""></div>
             <h2 id="webGoogleAuthTitle" class="social-auth-title">請用你自己嘅 Google 帳號登入</h2>
-            <p class="social-auth-sub">請用你自己嘅 Google 帳號登入。登入之後，你嘅姓名同班別會自動顯示，唔使自己揀。</p>
+            <p class="social-auth-sub">登入之後，你嘅姓名同班別會自動顯示，唔使自己揀。</p>
             <div id="webGoogleAuthError" class="social-auth-misconfig" hidden></div>
             <div id="webGoogleBtn" class="web-google-btn-host"></div>
             <button type="button" id="webGoogleStubBtn" class="social-auth-btn social-auth-btn-google" hidden>使用 Google 帳號登入</button>
@@ -222,21 +222,18 @@
             <section id="appTabMe" class="app-tab-panel" data-app-tab="me" aria-label="我的" hidden>
                 <header class="app-panel-head">
                     <h1 class="app-panel-title">我的</h1>
-                    <p class="app-panel-sub">本地進度會自動保存</p>
                 </header>
                 <div class="app-me-card">
                     <div class="app-me-top">
                         <div class="app-home-avatar" id="appHomeAvatar" aria-hidden="true">🎵</div>
                         <div>
                             <div class="app-home-name" id="appHomeName">學生</div>
-                            <div class="app-home-meta" id="appHomeMeta">學生</div>
+                            <div class="app-home-meta" id="appHomeMeta" hidden></div>
                         </div>
                     </div>
                     <div class="app-home-stats">
                         <div class="app-home-stat"><span class="hub-aside-stat-label">等級</span><span id="appHomeLevel">1</span></div>
                         <div class="app-home-stat"><span class="hub-aside-stat-label">EXP</span><span id="appHomeExp">0</span></div>
-                        <div class="app-home-stat"><span class="hub-aside-stat-label">音名</span><span id="appMeBest1">0</span></div>
-                        <div class="app-home-stat"><span class="hub-aside-stat-label">節奏</span><span id="appMeBest2">0</span></div>
                     </div>
                     <button type="button" class="app-home-secondary" id="appHomeProfileBtn">完整個人檔案</button>
                 </div>
@@ -667,7 +664,7 @@
                 <div class="profile-name" id="profileName">學生姓名</div>
                 <div class="profile-sig" id="profileSig">按此編輯簽名</div>
                 <div class="profile-meta">
-                    <span class="profile-id" id="profileId">ID: ---</span>
+                    <span class="profile-id" id="profileId">班別座號</span>
                     <span class="profile-since" id="profileSince">加入日期: ---</span>
                     <span class="profile-email" id="profileEmail" hidden></span>
                 </div>
@@ -1372,7 +1369,7 @@
     <div id="durHelpModal" class="tutorial-modal" role="dialog" aria-modal="true" aria-label="時值辨別說明" style="display:none">
         <div class="tutorial-box">
             <div class="tut-header">
-                <h3 style="margin:0;font-size:1.05rem;font-weight:900;">🎵 時值辨別 — 練習說明</h3>
+                <h3 style="margin:0;font-size:1.05rem;font-weight:900;">🎵 時值辨別練習說明</h3>
                 <button class="tut-close" id="durHelpClose" aria-label="關閉">✕</button>
             </div>
             <div class="tut-visual tut-steps-visual">
@@ -2046,10 +2043,10 @@
     <script src="composer-game.js?v=2" defer></script>
     <script src="exercise-customizer.js?v=1" defer></script>
     <script src="teacher-suite.js?v=1" defer></script>
-    <script src="theory-drill.js?v=1" defer></script>
+    <script src="theory-drill.js?v=2" defer></script>
     <script src="classroom.js?v=2" defer></script>
     <script src="live-quiz.js?v=2" defer></script>
-    <script src="bootstrap-instruments.js?v=22" data-app-bootstrap defer></script>
+    <script src="bootstrap-instruments.js?v=24" data-app-bootstrap defer></script>
     <audio id="bgMusic" src="tastic-groove.mp3" loop preload="none"></audio>
 </body>
 </html>

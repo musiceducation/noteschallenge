@@ -652,7 +652,7 @@
       if (!currentQ) { nextQuestion(); return; }
 
       var helperBar = cfg.helpers
-        ? '<div class="td-helper-bar">💡 ' + esc(CLEFS[currentQ.clef].label) + ' — ' + esc(CLEFS[currentQ.clef].helperLines) + ' ｜ ' + esc(CLEFS[currentQ.clef].helperSpaces) + '</div>'
+        ? '<div class="td-helper-bar">💡 ' + esc(CLEFS[currentQ.clef].label) + ' · ' + esc(CLEFS[currentQ.clef].helperLines) + ' ｜ ' + esc(CLEFS[currentQ.clef].helperSpaces) + '</div>'
         : '';
 
       var body = '';
